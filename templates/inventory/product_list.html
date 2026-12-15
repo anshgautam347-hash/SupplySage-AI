@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Inventory{% endblock %}
+{% block page_title %}Inventory Catalog{% endblock %}
+{% block page_subtitle %}Search, filter, and manage product stock levels and reorder thresholds{% endblock %}
+
+{% block content %}
+<div class="surface-card p-3 mb-3">
+  <form method="get" class="row g-2 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold mb-1">Search</label>
+      <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Name, SKU, category, or supplier...">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Category</label>
+      <select name="category" class="form-select form-select-sm">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+          <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Stock Status</label>
+      <select name="status" class="form-select form-select-sm">
+        <option value="">All Statuses</option>
+        <option value="healthy" {% if selected_status == "healthy" %}selected{% endif %}>Healthy</option>
+        <option value="low" {% if selected_status == "low" %}selected{% endif %}>Low Stock</option>
+        <option value="out" {% if selected_status == "out" %}selected{% endif %}>Out of Stock</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Supplier</label>
+      <select name="supplier" class="form-select form-select-sm">
+        <option value="">All Suppliers</option>
+        {% for sup in suppliers %}
+          <option value="{{ sup.pk }}" {% if selected_supplier == sup.pk|stringformat:"s" %}selected{% endif %}>{{ sup.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-navy btn-sm flex-grow-1">Filter</button>
+      <a href="{% url 'inventory:list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+    </div>
+  </form>
+</div>
+
+<div class="surface-card p-3">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="small text-muted">Showing <strong>{{ products|length }}</strong> product(s)</div>
+    <a href="{% url 'inventory:create' %}" class="btn btn-navy btn-sm">
+      <i class="bi bi-plus-lg me-1"></i>Add Product
+    </a>
+  </div>
+
+  {% if products %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th>SKU</th>
+            <th>Product Name</th>
+            <th>Category</th>
+            <th>Stock</th>
+            <th>Reorder</th>
+            <th>Unit Price</th>
+            <th>Avg Demand/Day</th>
+            <th>Supplier</th>
+            <th>Status</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for product in products %}
+            <tr>
+              <td class="fw-semibold small">{{ product.sku }}</td>
+              <td>
+                <a href="{% url 'inventory:detail' product.pk %}" class="text-decoration-none fw-semibold">{{ product.name }}</a>
+                {% if product.is_demo %}<span class="demo-pill ms-1">Demo</span>{% endif %}
+              </td>
+              <td><span class="badge bg-light text-dark border">{{ product.category }}</span></td>
+              <td class="fw-semibold">{{ product.current_stock|intcomma }}</td>
+              <td class="text-muted">{{ product.reorder_level|intcomma }}</td>
+              <td>${{ product.unit_price|floatformat:2 }}</td>
+              <td>{{ product.average_daily_demand }}</td>
+              <td class="small">
+                <a href="{% url 'suppliers:detail' product.supplier.pk %}" class="text-decoration-none">{{ product.supplier.name }}</a>
+                <div class="text-muted">{{ product.supplier_lead_time_days }}d lead</div>
+              </td>
+              <td>
+                <span class="badge bg-{{ product.stock_status_badge }}">{{ product.stock_status }}</span>
+              </td>
+              <td class="text-end text-nowrap">
+                <a href="{% url 'inventory:detail' product.pk %}" class="btn btn-outline-secondary btn-sm" title="View"><i class="bi bi-eye"></i></a>
+                <a href="{% url 'inventory:update' product.pk %}" class="btn btn-outline-primary btn-sm" title="Edit"><i class="bi bi-pencil"></i></a>
+                <a href="{% url 'inventory:delete' product.pk %}" class="btn btn-outline-danger btn-sm" title="Delete"><i class="bi bi-trash"></i></a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="text-center py-5 text-muted">
+      <p class="mb-2">No products match your filter criteria.</p>
+      <a href="{% url 'inventory:create' %}" class="btn btn-navy btn-sm">Add First Product</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

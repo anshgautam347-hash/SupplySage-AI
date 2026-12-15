@@ -1,0 +1,15 @@
+"""URL configuration for SupplySage AI."""
+from django.contrib import admin
+from django.urls import include, path
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("accounts/", include("django.contrib.auth.urls")),
+    path("", include("dashboard.urls")),
+    path("inventory/", include("inventory.urls")),
+    path("suppliers/", include("suppliers.urls")),
+    path("forecasting/", include("forecasting.urls")),
+    path("risk/", include("risk_management.urls")),
+    path("simulation/", include("simulation.urls")),
+    path("api/v1/", include("supplysage.api_urls")),
+]

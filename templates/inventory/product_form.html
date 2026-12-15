@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}{% if is_edit %}Edit {{ product.name }}{% else %}Add Product{% endif %}{% endblock %}
+{% block page_title %}{% if is_edit %}Edit Product{% else %}Add Inventory Product{% endif %}{% endblock %}
+{% block page_subtitle %}Maintain accurate SKU, stock, demand, and supplier lead-time data{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="surface-card p-4">
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger small">{{ form.non_field_errors }}</div>
+      {% endif %}
+
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <div class="row g-3">
+          <div class="col-md-8">
+            <label class="form-label small fw-semibold">{{ form.name.label }}</label>
+            {{ form.name }}
+            {% for err in form.name.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold">{{ form.sku.label }}</label>
+            {{ form.sku }}
+            {% for err in form.sku.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">{{ form.category.label }}</label>
+            {{ form.category }}
+            {% for err in form.category.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">{{ form.supplier.label }}</label>
+            {{ form.supplier }}
+            {% for err in form.supplier.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold">{{ form.current_stock.label }}</label>
+            {{ form.current_stock }}
+            {% for err in form.current_stock.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold">{{ form.reorder_level.label }}</label>
+            {{ form.reorder_level }}
+            {% for err in form.reorder_level.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold">{{ form.unit_price.label }}</label>
+            {{ form.unit_price }}
+            {% for err in form.unit_price.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">{{ form.average_daily_demand.label }}</label>
+            {{ form.average_daily_demand }}
+            {% for err in form.average_daily_demand.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">{{ form.supplier_lead_time_days.label }}</label>
+            {{ form.supplier_lead_time_days }}
+            {% for err in form.supplier_lead_time_days.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2 mt-4">
+          <a href="{% url 'inventory:list' %}" class="btn btn-outline-secondary">Cancel</a>
+          <button type="submit" class="btn btn-navy">
+            {% if is_edit %}Save Changes{% else %}Create Product{% endif %}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

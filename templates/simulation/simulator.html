@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Scenario Simulator{% endblock %}
+{% block page_title %}What-If Disruption Scenario Simulator{% endblock %}
+{% block page_subtitle %}Test demand spikes and supplier delays against baseline inventory trajectories{% endblock %}
+
+{% block content %}
+<div class="advisory-banner mb-3">
+  <i class="bi bi-sliders me-1 text-primary"></i>
+  <strong>Simulation Notice:</strong> {{ disclaimer }}
+</div>
+
+{% if not has_products %}
+  <div class="surface-card p-5 text-center">
+    <h2 class="h5 fw-bold">No Products Available</h2>
+    <p class="text-muted">Add inventory products or run <code>python manage.py seed_data</code> to run scenario simulations.</p>
+    <a href="{% url 'inventory:create' %}" class="btn btn-navy btn-sm">Add Product</a>
+  </div>
+{% else %}
+  <div class="row g-3 mb-4">
+    <div class="col-lg-4">
+      <div class="surface-card p-3 h-100">
+        <h2 class="h6 fw-bold mb-3">Scenario Parameters</h2>
+        <form method="get" novalidate>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">{{ form.product.label }}</label>
+            {{ form.product }}
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">{{ form.demand_increase_pct.label }}</label>
+            {{ form.demand_increase_pct }}
+            <div class="form-text small">{{ form.demand_increase_pct.help_text }}</div>
+            {% for err in form.demand_increase_pct.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">{{ form.supplier_delay_days.label }}</label>
+            {{ form.supplier_delay_days }}
+            <div class="form-text small">{{ form.supplier_delay_days.help_text }}</div>
+            {% for err in form.supplier_delay_days.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">{{ form.duration_days.label }}</label>
+            {{ form.duration_days }}
+            <div class="form-text small">{{ form.duration_days.help_text }}</div>
+            {% for err in form.duration_days.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+          </div>
+          <button type="submit" class="btn btn-navy w-100">Run Simulation</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="col-lg-8">
+      {% if comparison %}
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <div class="surface-card p-3 h-100 border-start border-4 border-primary">
+              <div class="small text-uppercase fw-semibold text-muted mb-2">Baseline Scenario (Estimated)</div>
+              <div class="d-flex justify-content-between mb-1"><span>Projected Demand:</span><strong>{{ comparison.baseline.projected_demand|floatformat:1 }} units</strong></div>
+              <div class="d-flex justify-content-between mb-1"><span>Ending Stock:</span><strong>{{ comparison.baseline.remaining_stock|floatformat:1 }} units</strong></div>
+              <div class="d-flex justify-content-between mb-1"><span>Unmet Demand:</span><strong>{{ comparison.baseline.unmet_demand|floatformat:1 }} units</strong></div>
+              <div class="d-flex justify-content-between"><span>Stockout Status:</span>
+                <span class="badge {% if comparison.baseline.stockout_occurred %}bg-danger{% else %}bg-success{% endif %}">
+                  {{ comparison.baseline.stockout_status }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="surface-card p-3 h-100 border-start border-4 border-danger">
+              <div class="small text-uppercase fw-semibold text-muted mb-2">Disrupted Scenario (Estimated)</div>
+              <div class="d-flex justify-content-between mb-1">
+                <span>Projected Demand:</span>
+                <strong>{{ comparison.scenario.projected_demand|floatformat:1 }} units ({{ comparison.delta_projected_demand|stringformat:"+.1f" }})</strong>
+              </div>
+              <div class="d-flex justify-content-between mb-1">
+                <span>Ending Stock:</span>
+                <strong>{{ comparison.scenario.remaining_stock|floatformat:1 }} units ({{ comparison.delta_remaining_stock|stringformat:"+.1f" }})</strong>
+              </div>
+              <div class="d-flex justify-content-between mb-1">
+                <span>Unmet Demand:</span>
+                <strong class="{% if comparison.scenario.unmet_demand > 0 %}text-danger{% endif %}">
+                  {{ comparison.scenario.unmet_demand|floatformat:1 }} units ({{ comparison.delta_unmet_demand|stringformat:"+.1f" }})
+                </strong>
+              </div>
+              <div class="d-flex justify-content-between"><span>Stockout Status:</span>
+                <span class="badge {% if comparison.scenario.stockout_occurred %}bg-danger{% else %}bg-success{% endif %}">
+                  {{ comparison.scenario.stockout_status }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="surface-card p-3 mb-3">
+          {{ chart_div|safe }}
+        </div>
+
+        <div class="surface-card p-3">
+          <h3 class="h6 fw-bold mb-2">Visible Simulation Assumptions</h3>
+          <ul class="small text-muted mb-0">
+            {% for item in comparison.assumptions %}
+              <li>{{ item }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if portfolio_impacts %}
+    <div class="surface-card p-3">
+      <h2 class="h6 fw-bold mb-1">Cross-Portfolio Stress Check (Same Scenario Inputs)</h2>
+      <div class="small text-muted mb-3">Estimated impact if this demand shift and supplier delay occurred across sample SKUs</div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Baseline Ending Stock</th>
+              <th>Scenario Ending Stock</th>
+              <th>Scenario Projected Demand</th>
+              <th>Est. Unmet Demand</th>
+              <th>Scenario Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for comp in portfolio_impacts %}
+              <tr>
+                <td>
+                  <a href="?product={{ comp.product.pk }}&demand_increase_pct={{ comp.inputs.demand_increase_pct }}&supplier_delay_days={{ comp.inputs.supplier_delay_days }}&duration_days={{ comp.inputs.duration_days }}" class="fw-semibold text-decoration-none">
+                    {{ comp.product.name }}
+                  </a>
+                  <span class="small text-muted">({{ comp.product.sku }})</span>
+                </td>
+                <td>{{ comp.baseline.remaining_stock|floatformat:1 }}</td>
+                <td>{{ comp.scenario.remaining_stock|floatformat:1 }}</td>
+                <td>{{ comp.scenario.projected_demand|floatformat:1 }}</td>
+                <td class="{% if comp.scenario.unmet_demand > 0 %}text-danger fw-semibold{% endif %}">{{ comp.scenario.unmet_demand|floatformat:1 }}</td>
+                <td>
+                  <span class="badge {% if comp.scenario.stockout_occurred %}bg-danger{% else %}bg-success{% endif %}">
+                    {{ comp.scenario.stockout_status }}
+                  </span>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+{% endif %}
+{% endblock %}

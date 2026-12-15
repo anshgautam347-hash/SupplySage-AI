@@ -1,0 +1,39 @@
+<div class="sidebar-brand">
+  <div class="sidebar-brand-title">
+    <span class="sidebar-brand-badge">SS</span>
+    <span>SupplySage AI</span>
+  </div>
+  <div class="sidebar-tagline">Predict. Prevent. Optimize.</div>
+</div>
+
+<nav class="sidebar-nav nav flex-column" aria-label="Primary Navigation">
+  <a class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}" href="{% url 'dashboard:index' %}">
+    <i class="bi bi-speedometer2"></i>
+    <span>Dashboard</span>
+  </a>
+  <a class="nav-link {% if active_nav == 'inventory' %}active{% endif %}" href="{% url 'inventory:list' %}">
+    <i class="bi bi-box-seam"></i>
+    <span>Inventory</span>
+  </a>
+  <a class="nav-link {% if active_nav == 'suppliers' %}active{% endif %}" href="{% url 'suppliers:list' %}">
+    <i class="bi bi-truck"></i>
+    <span>Suppliers</span>
+  </a>
+  <a class="nav-link {% if active_nav == 'forecasting' %}active{% endif %}" href="{% url 'forecasting:overview' %}">
+    <i class="bi bi-graph-up-arrow"></i>
+    <span>Demand Forecast</span>
+  </a>
+  <a class="nav-link {% if active_nav == 'risk' %}active{% endif %}" href="{% url 'risk_management:analysis' %}">
+    <i class="bi bi-shield-exclamation"></i>
+    <span>Risk Analysis</span>
+  </a>
+  <a class="nav-link {% if active_nav == 'simulation' %}active{% endif %}" href="{% url 'simulation:simulator' %}">
+    <i class="bi bi-sliders"></i>
+    <span>Scenario Simulator</span>
+  </a>
+</nav>
+
+<div class="sidebar-footer">
+  <div class="fw-semibold text-light mb-1">Decision-Support Only</div>
+  <div>No automated procurement or ordering is performed.</div>
+</div>

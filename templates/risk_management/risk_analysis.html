@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Risk Analysis{% endblock %}
+{% block page_title %}Inventory Risk Detection &amp; Recommendations{% endblock %}
+{% block page_subtitle %}Rule-based stockout risk classification, lead-time coverage, and explainable next steps{% endblock %}
+
+{% block content %}
+<div class="advisory-banner mb-3">
+  <i class="bi bi-shield-check me-1 text-primary"></i>
+  <strong>Methodology Note:</strong> {{ disclaimer }}
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Total Assessed</div>
+      <div class="kpi-value">{{ total_assessed }}</div>
+      <div class="kpi-sub">Active SKUs evaluated</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">High Risk</div>
+      <div class="kpi-value text-danger">{{ counts.High }}</div>
+      <div class="kpi-sub">Stock cover &le; lead time</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Medium Risk</div>
+      <div class="kpi-value text-warning">{{ counts.Medium }}</div>
+      <div class="kpi-sub">Watch / demand surge / buffer</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Low Risk</div>
+      <div class="kpi-value text-success">{{ counts.Low }}</div>
+      <div class="kpi-sub">{{ counts.Excess }} potential excess stock</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-5">
+    <div class="surface-card p-3 h-100">
+      {% if chart_div %}
+        {{ chart_div|safe }}
+      {% else %}
+        <div class="text-muted text-center py-5">No products available for risk analysis.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="surface-card p-3 h-100">
+      <h2 class="h6 fw-bold mb-3">Data-Driven Recommendations (Advisory Only)</h2>
+      {% if recommendations %}
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Priority</th>
+                <th>Recommendation &amp; Why</th>
+                <th>Suggested Review Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for rec in recommendations %}
+                <tr>
+                  <td><span class="badge bg-{{ rec.badge_class }}">{{ rec.priority }}</span></td>
+                  <td>
+                    <div class="fw-semibold small">{{ rec.title }}</div>
+                    <div class="small text-muted">{{ rec.rationale }}</div>
+                  </td>
+                  <td class="small">{{ rec.suggested_action }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="text-muted small">No recommendations generated from current inventory state.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="surface-card p-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h2 class="h6 fw-bold mb-0">SKU-Level Risk Classification</h2>
+    <div class="btn-group btn-group-sm" role="group" aria-label="Filter by risk">
+      <a href="{% url 'risk_management:analysis' %}" class="btn {% if not selected_level %}btn-navy{% else %}btn-outline-secondary{% endif %}">All</a>
+      <a href="?level=High" class="btn {% if selected_level == 'High' %}btn-danger{% else %}btn-outline-danger{% endif %}">High</a>
+      <a href="?level=Medium" class="btn {% if selected_level == 'Medium' %}btn-warning{% else %}btn-outline-warning{% endif %}">Medium</a>
+      <a href="?level=Low" class="btn {% if selected_level == 'Low' %}btn-success{% else %}btn-outline-success{% endif %}">Low</a>
+    </div>
+  </div>
+
+  {% if assessments %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Stock / Reorder</th>
+            <th>Lead Time</th>
+            <th>Effective Demand</th>
+            <th>Est. Days Cover</th>
+            <th>Risk</th>
+            <th>Explanation &amp; Suggested Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in assessments %}
+            <tr>
+              <td>
+                <a href="{% url 'inventory:detail' item.product.pk %}" class="fw-semibold text-decoration-none">{{ item.product.name }}</a>
+                <div class="small text-muted">{{ item.product.sku }} &middot; {{ item.product.supplier.name }}</div>
+              </td>
+              <td>{{ item.product.current_stock }} / {{ item.product.reorder_level }}</td>
+              <td>{{ item.product.supplier_lead_time_days }}d</td>
+              <td>{{ item.effective_daily_demand }}/day</td>
+              <td class="fw-semibold">
+                {% if item.days_of_inventory_remaining is not None %}
+                  {{ item.days_of_inventory_remaining }} days
+                {% else %}
+                  <span class="text-muted">N/A</span>
+                {% endif %}
+              </td>
+              <td>
+                <span class="badge bg-{{ item.badge_class }}">{{ item.risk_level }} Risk</span>
+                {% if item.is_excess_stock %}
+                  <div><span class="badge bg-info text-dark mt-1">Excess Stock</span></div>
+                {% endif %}
+              </td>
+              <td class="small">
+                <div>{{ item.explanation }}</div>
+                <ul class="mb-0 mt-1 ps-3 text-muted">
+                  {% for act in item.suggested_actions %}
+                    <li>{{ act }}</li>
+                  {% endfor %}
+                </ul>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="text-muted small py-3">No products match the selected risk level.</div>
+  {% endif %}
+</div>
+{% endblock %}
