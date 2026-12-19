@@ -12,4 +12,5 @@ urlpatterns = [
     path("risk/", include("risk_management.urls")),
     path("simulation/", include("simulation.urls")),
     path("api/v1/", include("supplysage.api_urls")),
+    path("ai-copilot/", include("ai_copilot.urls")),
 ]
