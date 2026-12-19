@@ -63,9 +63,9 @@ Business logic is separated from Django views into dedicated service modules so 
 - `dashboard/` — Dashboard aggregation (`services.py`), executive views, user registration, and `seed_data` management command.
 - `inventory/` — `Product` and `InventoryActivity` models, validation forms, CRUD views, and DRF ViewSet.
 - `suppliers/` — `Supplier` model, validation forms, CRUD views, and DRF ViewSet.
-- `forecasting/` — `DemandRecord` model, Pandas/NumPy/Scikit-learn forecasting service (`services.py`), Plotly chart builder, and views/API.
-- `risk_management/` — Rule-based risk detection and explainable recommendation engine (`services.py`), views, and API.
-- `simulation/` — Modular deterministic disruption simulator (`services.py`), views, and API.
+- `forecasting/` — `DemandRecord` model, Pandas/NumPy/Scikit-learn forecasting service (`services.py`), chronological backtesting (`evaluation.py`), Plotly chart builder, and views/API.
+- `risk_management/` — Rule-based risk detection and simulation-aware recommendation engine (`services.py`), financial impact analytics (`financial.py`), views, and API.
+- `simulation/` — Deterministic disruption simulator (`services.py`), stochastic Monte Carlo engine (`monte_carlo.py`), fair Traditional vs. SupplySage strategy comparator (`strategy.py`), views, and API.
 
 ---
 
@@ -111,6 +111,7 @@ SupplySage-AI/
 │   ├── models.py
 │   ├── forms.py
 │   ├── services.py
+│   ├── evaluation.py
 │   ├── views.py
 │   ├── urls.py
 │   ├── api.py
@@ -118,6 +119,7 @@ SupplySage-AI/
 │   └── tests.py
 ├── risk_management/
 │   ├── services.py
+│   ├── financial.py
 │   ├── views.py
 │   ├── urls.py
 │   ├── api.py
@@ -125,6 +127,8 @@ SupplySage-AI/
 ├── simulation/
 │   ├── forms.py
 │   ├── services.py
+│   ├── monte_carlo.py
+│   ├── strategy.py
 │   ├── views.py
 │   ├── urls.py
 │   ├── api.py
@@ -213,20 +217,107 @@ python manage.py test
 
 ## Current Limitations
 
-- **Deterministic Simulation Only:** The scenario simulator models constant daily demand and fixed delay shifts rather than probabilistic distributions (Monte Carlo is deferred to a future phase).
 - **Heuristic Risk Thresholds:** Risk classifications use transparent rule-based heuristics (stock cover vs. lead time and reorder points) rather than statistically calibrated service-level optimization.
 - **Simple Forecasting Baseline:** Uses a 7-day moving average and a linear Ridge regression with day-of-week features; does not yet include external macro signals, promotions, or hierarchical multi-SKU models.
 - **Single-Warehouse Assumption:** Stock quantities represent aggregate inventory rather than multi-echelon/multi-warehouse locations.
+- **Acquisition Cost Valuation:** Financial impact metrics use `Product.unit_price` as acquisition cost (no selling-price or margin fields are assumed).
 - **SQLite Default:** Intended for local single-node development and prototype testing.
+
+---
+
+## Advanced Backend Analytics & REST API Reference (`/api/v1/`)
+
+All `POST` simulation endpoints require an authenticated Django session (consistent with `IsAuthenticatedOrReadOnly`), while `GET` analytical endpoints are readable without mutation permissions.
+
+### 1. Monte Carlo Simulation (`POST /api/v1/simulation/monte-carlo/`)
+
+Runs a vectorized NumPy stochastic simulation modeling daily demand variability (sample std from `DemandRecord` when ≥3 observations exist; documented 15% CV fallback when sparse) and supplier late-delivery uncertainty derived from `Supplier.reliability_score`.
+
+**Request Body:**
+```json
+{
+  "product_id": 1,
+  "demand_increase_pct": 25.0,
+  "supplier_delay_days": 5,
+  "duration_days": 30,
+  "iterations": 500,
+  "random_seed": 42
+}
+```
+- Bounds: `demand_increase_pct` (`-80..500`), `supplier_delay_days` (`0..180`), `duration_days` (`1..180`), `iterations` (`10..5000`, default `500`), `random_seed` (`>=0` or `null`).
+
+**Example Response (abbreviated):**
+```json
+{
+  "product_id": 1,
+  "sku": "ELEC-101",
+  "seed_used": 42,
+  "stockout_probability": 0.94,
+  "stockout_frequency_count": 470,
+  "stockout_frequency_rate": 94.0,
+  "average_unmet_demand": 142.35,
+  "average_remaining_inventory": 18.2,
+  "expected_inventory_consumption": 214.1,
+  "best_case_outcome": {"remaining_inventory": 92.4, "unmet_demand": 0.0},
+  "worst_case_outcome": {"remaining_inventory": 0.0, "unmet_demand": 235.8},
+  "median_outcome": {"remaining_inventory": 0.0, "unmet_demand": 140.5},
+  "percentiles": {"p5": {}, "p10": {}, "p25": {}, "p50": {}, "p75": {}, "p90": {}, "p95": {}},
+  "estimated_financial_exposure": {
+    "unit_acquisition_cost": 84.5,
+    "average_unmet_demand_cost": 12028.58,
+    "p95_unmet_demand_cost": 17500.0
+  }
+}
+```
+
+### 2. Forecast Evaluation & Backtesting (`GET /api/v1/forecasting/<product_id>/evaluate/`)
+
+Evaluates Moving Average vs. Scikit-learn Ridge Regression using a strict chronological train/test split (no shuffling, zero test leakage) and ranks them by holdout **RMSE** (with **MAE** tie-breaker).
+
+- Optional query params: `test_days` (`3..90`), `window_days` (`1..60`, default `7`).
+
+**Example Response (abbreviated):**
+```json
+{
+  "product_id": 1,
+  "has_sufficient_data": true,
+  "train_size": 23,
+  "test_size": 7,
+  "test_dates": ["2026-12-09", "2026-12-10"],
+  "actual_values": [10, 12],
+  "moving_average": {"mae": 1.85, "rmse": 2.11, "predictions": [9.5, 9.5]},
+  "ridge_regression": {"mae": 1.12, "rmse": 1.44, "predictions": [10.4, 11.1]},
+  "better_model": "linear_regression_ml"
+}
+```
+
+### 3. Inventory Strategy Comparison (`POST /api/v1/simulation/strategy-comparison/`)
+
+Compares **Traditional** (moving-average demand + static `reorder_level`) vs. **SupplySage** (forecast-informed demand + demand-variance safety stock + supplier-reliability lead-time buffer) over identical sampled demand and delay matrices.
+
+- Request body: same schema as `/api/v1/simulation/monte-carlo/`.
+- Returns `traditional`, `supplysage` (each with `stockout_probability`, `average_unmet_demand`, `remaining_inventory`, `replenishment_requirements`, `inventory_utilization`, `excess_inventory`, `financial_exposure`), and `comparison_deltas`.
+
+### 4. Financial Impact Analysis (`GET /api/v1/financial-impact/` or `/api/v1/financial-impact/<product_id>/`)
+
+Evaluates inventory acquisition valuation and disruption exposure using `Product.unit_price` as acquisition cost.
+
+- Formulas:
+  - `total_inventory_value = sum(current_stock * unit_price)`
+  - `inventory_value_at_risk = sum(current_stock * unit_price)` for High/Medium risk SKUs
+  - `excess_inventory_value = sum(max(0, current_stock - 90 * effective_daily_demand) * unit_price)`
+  - `unmet_demand_acquisition_cost = simulated_unmet_demand * unit_price`
+- Optional query params: `product_id`, `demand_increase_pct`, `supplier_delay_days`, `duration_days`, `iterations`, `random_seed`.
+
+### 5. Enhanced Replenishment Recommendations (`GET /api/v1/risk/recommendations/`)
+
+Combines stock levels, forecasted demand, reorder thresholds, supplier lead time/reliability, risk classification, and Monte Carlo stockout probabilities to produce categorized recommendations (`Reorder Now`, `Increase Safety Stock`, `Investigate Demand Fluctuations`, `Review Supplier Reliability`, `Reduce Excess Inventory`, `Monitor Stock`) with `supporting_metrics`.
 
 ---
 
 ## Future Development Roadmap
 
-- Monte Carlo disruption simulation across hundreds of sampled demand and lead-time iterations
-- Advanced ML/time-series forecasting (e.g., gradient boosting, Prophet/SARIMAX, cross-validated backtesting)
 - Gemini API-powered natural-language supply chain copilot and scenario parser
-- Cost-aware procurement optimization and supplier reliability prediction
-- Expanded DRF API endpoints with token/JWT auth and OpenAPI documentation
-- PostgreSQL production database configuration
-- Benchmarking against classical safety-stock and `(s, Q)` inventory policies
+- Advanced time-series models (e.g., gradient boosting, SARIMAX)
+- Cost-aware multi-echelon procurement optimization
+- PostgreSQL production database configuration and JWT API auth

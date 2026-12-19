@@ -1,6 +1,6 @@
 """Rule-based inventory risk detection and explainable recommendation services."""
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import plotly.graph_objects as go
 from plotly.offline import plot as plotly_plot
@@ -48,6 +48,8 @@ class Recommendation:
     sku: str
     rationale: str
     suggested_action: str
+    action_type: str = "Monitor Stock"
+    supporting_metrics: Dict[str, Any] = field(default_factory=dict)
 
     @property
     def badge_class(self) -> str:
@@ -318,6 +320,240 @@ def generate_recommendations(assessments: List[RiskAssessment], limit: int = 10)
 
     priority_rank = {"High": 0, "Medium": 1, "Low": 2}
     recommendations.sort(key=lambda r: priority_rank.get(r.priority, 3))
+    return recommendations[:limit]
+
+
+def generate_enhanced_recommendations(
+    assessments: Optional[List[RiskAssessment]] = None,
+    *,
+    duration_days: int = 30,
+    iterations: int = 250,
+    random_seed: int = 42,
+    limit: int = 25,
+) -> List[Recommendation]:
+    """
+    Generate simulation-aware, explainable replenishment recommendations using:
+    current stock, forecasted demand, reorder level, supplier lead time,
+    supplier reliability, product risk, and Monte Carlo simulation outcomes.
+    """
+    from simulation.monte_carlo import MonteCarloInput, run_monte_carlo_simulation
+
+    if assessments is None:
+        assessments = assess_all_products()
+
+    recommendations: List[Recommendation] = []
+
+    for item in assessments:
+        p = item.product
+        mc = run_monte_carlo_simulation(
+            p,
+            MonteCarloInput(
+                demand_increase_pct=0.0,
+                supplier_delay_days=0,
+                duration_days=duration_days,
+                iterations=iterations,
+                random_seed=random_seed,
+            ),
+        )
+
+        rel_score = (
+            float(p.supplier.reliability_score)
+            if getattr(p, "supplier", None) and p.supplier.reliability_score is not None
+            else None
+        )
+        avg_demand = float(p.average_daily_demand)
+        demand_cv = (
+            round(mc.demand_info.base_daily_std / mc.demand_info.base_daily_mean, 4)
+            if mc.demand_info.base_daily_mean > 0
+            else 0.0
+        )
+
+        metrics: Dict[str, Any] = {
+            "current_stock": p.current_stock,
+            "reorder_level": p.reorder_level,
+            "effective_daily_demand": item.effective_daily_demand,
+            "configured_average_daily_demand": round(avg_demand, 2),
+            "forecast_daily_avg": item.forecast_daily_avg,
+            "forecast_7d_total": item.forecast_7d_total,
+            "supplier_lead_time_days": p.supplier_lead_time_days,
+            "supplier_reliability_score": rel_score,
+            "risk_level": item.risk_level,
+            "days_of_inventory_remaining": item.days_of_inventory_remaining,
+            "demand_cv": demand_cv,
+            "mc_stockout_probability": mc.stockout_probability,
+            "mc_average_unmet_demand": mc.average_unmet_demand,
+            "mc_estimated_unmet_cost": mc.estimated_financial_exposure[
+                "average_unmet_demand_cost"
+            ],
+        }
+
+        days_text = (
+            f"{item.days_of_inventory_remaining} days"
+            if item.days_of_inventory_remaining is not None
+            else "N/A (0 demand)"
+        )
+
+        # 1. Reorder now
+        if item.risk_level == "High" or mc.stockout_probability >= 0.40:
+            recommendations.append(
+                Recommendation(
+                    action_type="Reorder Now",
+                    title=f"Reorder now: {p.name} ({p.sku})",
+                    category="Stockout Prevention",
+                    priority="High",
+                    product_id=p.id,
+                    product_name=p.name,
+                    sku=p.sku,
+                    rationale=(
+                        f"Stock is {p.current_stock} units (cover: {days_text}, reorder level: "
+                        f"{p.reorder_level}) with {mc.stockout_probability * 100:.1f}% simulated "
+                        f"stockout probability over {duration_days} days and avg unmet demand of "
+                        f"{mc.average_unmet_demand:.1f} units."
+                    ),
+                    suggested_action=(
+                        f"Initiate manual purchase review with {p.supplier.name} "
+                        f"(lead time {p.supplier_lead_time_days}d) for at least "
+                        f"{mc.replenishment_qty} units."
+                    ),
+                    supporting_metrics=metrics,
+                )
+            )
+
+        # 2. Increase safety stock
+        elif (
+            mc.stockout_probability >= 0.15
+            or (item.lead_time_demand > p.reorder_level and item.effective_daily_demand > 0)
+        ):
+            recommended_rop = max(
+                p.reorder_level,
+                int(round(item.lead_time_demand + 1.28 * mc.demand_info.base_daily_std * (p.supplier_lead_time_days ** 0.5))),
+            )
+            recommendations.append(
+                Recommendation(
+                    action_type="Increase Safety Stock",
+                    title=f"Increase safety stock for {p.name} ({p.sku})",
+                    category="Buffer Calibration",
+                    priority="Medium",
+                    product_id=p.id,
+                    product_name=p.name,
+                    sku=p.sku,
+                    rationale=(
+                        f"Lead-time demand ({item.lead_time_demand:.1f} units) or simulated "
+                        f"stockout probability ({mc.stockout_probability * 100:.1f}%) indicates "
+                        f"current reorder level ({p.reorder_level}) leaves thin buffer."
+                    ),
+                    suggested_action=(
+                        f"Review raising reorder level from {p.reorder_level} toward "
+                        f"{recommended_rop} units to absorb lead-time and demand variance."
+                    ),
+                    supporting_metrics=metrics,
+                )
+            )
+
+        # 3. Investigate demand fluctuations
+        if (
+            item.forecast_daily_avg is not None
+            and avg_demand > 0
+            and abs(item.forecast_daily_avg - avg_demand) / avg_demand >= 0.20
+        ) or demand_cv >= 0.30:
+            recommendations.append(
+                Recommendation(
+                    action_type="Investigate Demand Fluctuations",
+                    title=f"Investigate demand fluctuations on {p.name} ({p.sku})",
+                    category="Demand Volatility",
+                    priority="Medium",
+                    product_id=p.id,
+                    product_name=p.name,
+                    sku=p.sku,
+                    rationale=(
+                        f"Forecasted daily demand ({item.forecast_daily_avg}/day) diverges from "
+                        f"baseline ({avg_demand}/day) or historical demand CV is high ({demand_cv:.2f})."
+                    ),
+                    suggested_action=(
+                        "Audit recent orders and seasonal patterns before locking replenishment quantities."
+                    ),
+                    supporting_metrics=metrics,
+                )
+            )
+
+        # 4. Review supplier reliability
+        if rel_score is not None and rel_score < 85.0 and (
+            item.risk_level in ("High", "Medium") or mc.stockout_probability >= 0.05
+        ):
+            recommendations.append(
+                Recommendation(
+                    action_type="Review Supplier Reliability",
+                    title=f"Review supplier reliability for {p.name} ({p.sku})",
+                    category="Supplier Risk",
+                    priority="Medium" if item.risk_level != "High" else "High",
+                    product_id=p.id,
+                    product_name=p.name,
+                    sku=p.sku,
+                    rationale=(
+                        f"Supplier {p.supplier.name} has a reliability score of {rel_score:.1f}% "
+                        f"with a {p.supplier_lead_time_days}-day lead time while product carries "
+                        f"{item.risk_level} risk ({mc.stockout_probability * 100:.1f}% stockout probability)."
+                    ),
+                    suggested_action=(
+                        "Evaluate backup suppliers or adjust planning lead time to reflect delivery delays."
+                    ),
+                    supporting_metrics=metrics,
+                )
+            )
+
+        # 5. Reduce excess inventory
+        if item.is_excess_stock and mc.stockout_probability < 0.05:
+            recommendations.append(
+                Recommendation(
+                    action_type="Reduce Excess Inventory",
+                    title=f"Reduce excess inventory for {p.name} ({p.sku})",
+                    category="Capital Optimization",
+                    priority="Low",
+                    product_id=p.id,
+                    product_name=p.name,
+                    sku=p.sku,
+                    rationale=(
+                        f"Current stock ({p.current_stock} units, ~{days_text} cover) exceeds 90 days "
+                        f"of demand with {mc.stockout_probability * 100:.1f}% simulated stockout risk."
+                    ),
+                    suggested_action=(
+                        "Pause replenishment reviews and evaluate reallocating or drawing down surplus stock."
+                    ),
+                    supporting_metrics=metrics,
+                )
+            )
+
+        # 6. Monitor stock (catch-all for medium watch items without an action yet)
+        if not any(r.product_id == p.id for r in recommendations) and (
+            item.risk_level == "Medium" or mc.stockout_probability >= 0.05
+        ):
+            recommendations.append(
+                Recommendation(
+                    action_type="Monitor Stock",
+                    title=f"Monitor stock levels for {p.name} ({p.sku})",
+                    category="Routine Watch",
+                    priority="Low",
+                    product_id=p.id,
+                    product_name=p.name,
+                    sku=p.sku,
+                    rationale=(
+                        f"Product is {item.risk_level} risk with {p.current_stock} units on hand "
+                        f"({days_text} cover) and {mc.stockout_probability * 100:.1f}% simulated stockout probability."
+                    ),
+                    suggested_action=(
+                        "Maintain weekly consumption tracking and verify upcoming supplier schedules."
+                    ),
+                    supporting_metrics=metrics,
+                )
+            )
+
+    priority_rank = {"High": 0, "Medium": 1, "Low": 2}
+    recommendations.sort(
+        key=lambda r: (
+            priority_rank.get(r.priority, 3),
+            -r.supporting_metrics.get("mc_stockout_probability", 0.0),
+        )
+    )
     return recommendations[:limit]
 
 

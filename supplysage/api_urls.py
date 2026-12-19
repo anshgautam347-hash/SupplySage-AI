@@ -2,10 +2,18 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from forecasting.api import product_forecast_api
+from forecasting.api import evaluate_forecast_api, product_forecast_api
 from inventory.api import ProductViewSet
-from risk_management.api import risk_overview_api
-from simulation.api import run_simulation_api
+from risk_management.api import (
+    enhanced_recommendations_api,
+    financial_impact_api,
+    risk_overview_api,
+)
+from simulation.api import (
+    run_monte_carlo_api,
+    run_simulation_api,
+    run_strategy_comparison_api,
+)
 from suppliers.api import SupplierViewSet
 
 router = DefaultRouter()
@@ -15,6 +23,12 @@ router.register(r"suppliers", SupplierViewSet, basename="api-suppliers")
 urlpatterns = [
     path("", include(router.urls)),
     path("forecasting/<int:product_id>/", product_forecast_api, name="api-forecast-detail"),
+    path("forecasting/<int:product_id>/evaluate/", evaluate_forecast_api, name="api-forecast-evaluate"),
     path("risk/", risk_overview_api, name="api-risk-overview"),
+    path("risk/recommendations/", enhanced_recommendations_api, name="api-risk-recommendations"),
+    path("financial-impact/", financial_impact_api, name="api-financial-impact"),
+    path("financial-impact/<int:product_id>/", financial_impact_api, name="api-financial-impact-product"),
     path("simulation/run/", run_simulation_api, name="api-simulation-run"),
+    path("simulation/monte-carlo/", run_monte_carlo_api, name="api-simulation-monte-carlo"),
+    path("simulation/strategy-comparison/", run_strategy_comparison_api, name="api-simulation-strategy-comparison"),
 ]
