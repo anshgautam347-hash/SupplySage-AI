@@ -1,0 +1,25 @@
+sku,name,category,current_stock,reorder_level,unit_price,average_daily_demand,supplier_name,supplier_lead_time_days
+ELEC-601,Industrial Relay Module 24V,Electronics,169,329,18.50,42.20,Orion Circuit Works,6
+ELEC-602,LED Driver Board 50W,Electronics,354,235,22.00,39.27,Orion Circuit Works,6
+ELEC-603,Temperature Sensor Probe PT100,Electronics,427,894,12.75,28.67,Shenzhen Rapid Components,24
+ELEC-604,Programmable Logic Controller Mini,Electronics,124,40,245.00,6.07,Orion Circuit Works,6
+ELEC-605,Wireless Gateway Unit,Electronics,1129,188,96.00,7.87,Shenzhen Rapid Components,24
+MECH-601,Hex Bolt M10 (Box of 100),Mechanical Parts,1226,355,14.20,29.40,Baltic Fastener Co.,11
+MECH-602,Timing Belt HTD 5M,Mechanical Parts,206,109,27.50,12.20,Great Lakes Tooling,9
+MECH-603,Linear Guide Rail 1m,Mechanical Parts,234,55,118.00,5.57,Great Lakes Tooling,9
+MECH-604,Pneumatic Cylinder 63mm,Mechanical Parts,0,88,86.00,8.17,Great Lakes Tooling,9
+MECH-605,Anchor Stud Kit,Mechanical Parts,2275,133,9.80,12.10,Baltic Fastener Co.,11
+RAW-601,Nylon 6 Granules (25kg Bag),Raw Materials,301,87,48.00,19.80,Sunrise Polymers Ltd,4
+RAW-602,PVC Resin Powder (kg),Raw Materials,1069,639,1.95,159.87,Sunrise Polymers Ltd,4
+RAW-603,Copper Wire Spool 2.5mm,Raw Materials,471,742,64.00,20.40,Andes Industrial Supply,28
+RAW-604,Industrial Lubricant 20L,Raw Materials,332,190,72.50,6.80,Andes Industrial Supply,28
+PKG-601,Stretch Film Pallet Roll,Packaging,1809,482,6.40,54.80,Coastal Pack & Wrap,8
+PKG-602,Bubble Mailer Pack (200),Packaging,346,202,17.90,25.27,Coastal Pack & Wrap,8
+PKG-603,Carton Sealing Tape 48mm,Packaging,3589,1166,1.60,132.57,Coastal Pack & Wrap,8
+PKG-604,Foam Corner Protectors (500),Packaging,1350,34,23.00,8.63,Sunrise Polymers Ltd,4
+MRO-601,Safety Helmet Class E,Safety & MRO,791,249,21.00,16.17,Rhine Safety Equipment,14
+MRO-602,Hi-Vis Safety Vest (Pack of 10),Safety & MRO,97,220,34.00,12.13,Rhine Safety Equipment,14
+MRO-603,Fire Extinguisher 6kg ABC,Safety & MRO,530,43,58.00,3.13,Rhine Safety Equipment,14
+MRO-604,Respirator Filter Cartridge,Safety & MRO,2641,704,11.30,22.87,Andes Industrial Supply,28
+MRO-605,Digital Torque Wrench,Safety & MRO,75,18,189.00,1.83,Great Lakes Tooling,9
+ELEC-606,Cable Gland PG21 (Box of 50),Electronics,1849,607,8.40,50.17,Baltic Fastener Co.,11

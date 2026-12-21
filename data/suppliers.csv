@@ -1,0 +1,9 @@
+name,contact_person,email,phone,location,average_delivery_time,reliability_score
+Orion Circuit Works,Meera Kulkarni,mkulkarni@orioncircuit.example,TEST-555-0101,"Pune, India",6,95.40
+Baltic Fastener Co.,Jonas Petrauskas,jpetrauskas@balticfast.example,TEST-555-0102,"Vilnius, Lithuania",11,91.30
+Sunrise Polymers Ltd,Anita Deshmukh,adeshmukh@sunrisepoly.example,TEST-555-0103,"Nagpur, India",4,89.70
+Great Lakes Tooling,Brian Kowalski,bkowalski@greatlakestool.example,TEST-555-0104,"Detroit, USA",9,93.10
+Shenzhen Rapid Components,Li Wei,lwei@szrapid.example,TEST-555-0105,"Shenzhen, China",24,78.20
+Andes Industrial Supply,Camila Rojas,crojas@andesindustrial.example,TEST-555-0106,"Santiago, Chile",28,68.50
+Rhine Safety Equipment,Hans Becker,hbecker@rhinesafety.example,TEST-555-0107,"Cologne, Germany",14,97.00
+Coastal Pack & Wrap,Fatima Al-Sayed,falsayed@coastalpack.example,TEST-555-0108,"Dubai, UAE",8,84.60
