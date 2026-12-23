@@ -109,6 +109,11 @@ class MonteCarloSimulationTests(TestCase):
         self.assertEqual(res_a.average_unmet_demand, res_b.average_unmet_demand)
         self.assertEqual(res_a.average_remaining_inventory, res_b.average_remaining_inventory)
         self.assertEqual(res_a.percentiles, res_b.percentiles)
+        self.assertEqual(res_a.service_level, res_b.service_level)
+        self.assertEqual(res_a.minimum_inventory, res_b.minimum_inventory)
+        self.assertIsNotNone(res_a.p90_outcome)
+        self.assertIsNotNone(res_a.p95_outcome)
+        self.assertTrue(res_a.uses_fallback_assumptions)
 
     def test_historical_demand_variability_used_when_available(self):
         start = date(2026, 11, 1)
@@ -324,3 +329,11 @@ class StrategyComparisonTests(TestCase):
         self.assertEqual(
             comp.comparison_deltas["stockout_probability_delta"], expected_prob_delta
         )
+        self.assertIn("why_they_differ", comp.explanation)
+        self.assertIn("better_strategy_for_scenario", comp.explanation)
+        self.assertIn("trade_offs", comp.explanation)
+        self.assertIn("confidence_note", comp.explanation)
+        self.assertIn("estimated_holding_cost", comp.traditional.financial_exposure)
+        self.assertIn("estimated_holding_cost", comp.supplysage.financial_exposure)
+        self.assertGreaterEqual(comp.traditional.service_level, 0.0)
+        self.assertLessEqual(comp.supplysage.service_level, 1.0)

@@ -19,6 +19,7 @@ DEFAULT_FALLBACK_CV = 0.15
 DEFAULT_ITERATIONS = 500
 MIN_ITERATIONS = 10
 MAX_ITERATIONS = 5000
+MIN_ITERATIONS_FOR_P95 = 20
 
 MONTE_CARLO_DISCLAIMER = (
     "Monte Carlo outputs represent simulated outcome distributions conditioned on the "
@@ -48,6 +49,7 @@ class DemandDistributionInfo:
     base_daily_std: float
     scenario_daily_mean: float
     scenario_daily_std: float
+    is_fallback: bool
     note: str
 
 
@@ -60,6 +62,7 @@ class DelayUncertaintyInfo:
     supplier_reliability_score: Optional[float]
     late_delivery_probability: float
     expected_extra_delay_when_late: float
+    is_fallback: bool
     note: str
 
 
@@ -68,6 +71,8 @@ class VectorizedSimulationTrace:
     """Raw per-iteration arrays returned by the vectorized NumPy engine."""
 
     ending_stock: np.ndarray
+    average_stock: np.ndarray
+    min_stock: np.ndarray
     unmet_demand: np.ndarray
     consumed_inventory: np.ndarray
     total_demand: np.ndarray
@@ -93,16 +98,24 @@ class MonteCarloResult:
     stockout_probability: float
     stockout_frequency_count: int
     stockout_frequency_rate: float
+    service_level: float
     average_stockout_days: float
+    conditional_shortage_duration_days: float
+    max_stockout_days: int
     average_unmet_demand: float
     average_remaining_inventory: float
+    average_inventory_level: float
+    minimum_inventory: float
     expected_inventory_consumption: float
     expected_total_demand: float
     best_case_outcome: Dict[str, Any]
     worst_case_outcome: Dict[str, Any]
     median_outcome: Dict[str, Any]
+    p90_outcome: Dict[str, Any]
+    p95_outcome: Optional[Dict[str, Any]]
     percentiles: Dict[str, Dict[str, float]]
     estimated_financial_exposure: Dict[str, Any]
+    uses_fallback_assumptions: bool
     assumptions: List[str] = field(default_factory=list)
     disclaimer: str = MONTE_CARLO_DISCLAIMER
 
@@ -116,25 +129,34 @@ def validate_monte_carlo_params(
     random_seed: Optional[int] = 42,
 ) -> MonteCarloInput:
     """Validate Monte Carlo input bounds strictly."""
-    if not (-80.0 <= float(demand_increase_pct) <= 500.0):
+    try:
+        demand_pct = float(demand_increase_pct)
+        delay_days = int(supplier_delay_days)
+        horizon = int(duration_days)
+        iters = int(iterations)
+        seed = int(random_seed) if random_seed is not None else None
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Simulation parameters must be valid numbers.") from exc
+
+    if not np.isfinite(demand_pct) or not (-80.0 <= demand_pct <= 500.0):
         raise ValueError("demand_increase_pct must be between -80 and 500.")
-    if not (0 <= int(supplier_delay_days) <= 180):
+    if not (0 <= delay_days <= 180):
         raise ValueError("supplier_delay_days must be between 0 and 180.")
-    if not (1 <= int(duration_days) <= 180):
+    if not (1 <= horizon <= 180):
         raise ValueError("duration_days must be between 1 and 180.")
-    if not (MIN_ITERATIONS <= int(iterations) <= MAX_ITERATIONS):
+    if not (MIN_ITERATIONS <= iters <= MAX_ITERATIONS):
         raise ValueError(
             f"iterations must be between {MIN_ITERATIONS} and {MAX_ITERATIONS}."
         )
-    if random_seed is not None and int(random_seed) < 0:
+    if seed is not None and seed < 0:
         raise ValueError("random_seed must be a non-negative integer when provided.")
 
     return MonteCarloInput(
-        demand_increase_pct=float(demand_increase_pct),
-        supplier_delay_days=int(supplier_delay_days),
-        duration_days=int(duration_days),
-        iterations=int(iterations),
-        random_seed=int(random_seed) if random_seed is not None else None,
+        demand_increase_pct=demand_pct,
+        supplier_delay_days=delay_days,
+        duration_days=horizon,
+        iterations=iters,
+        random_seed=seed,
     )
 
 
@@ -153,12 +175,13 @@ def derive_demand_distribution(
     )
     n_hist = len(hist_values)
     scale = max(0.0, 1.0 + demand_increase_pct / 100.0)
-    configured_avg = float(product.average_daily_demand)
+    configured_avg = max(0.0, float(product.average_daily_demand))
 
     if n_hist >= MIN_HIST_RECORDS_FOR_EMPIRICAL_STD:
         arr = np.array(hist_values, dtype=float)
-        emp_mean = float(np.mean(arr))
-        emp_std = float(np.std(arr, ddof=1))
+        arr = np.maximum(0.0, arr[np.isfinite(arr)])
+        emp_mean = float(np.mean(arr)) if len(arr) else 0.0
+        emp_std = float(np.std(arr, ddof=1)) if len(arr) > 1 else 0.0
 
         if emp_mean == 0.0 and configured_avg == 0.0:
             return DemandDistributionInfo(
@@ -168,25 +191,33 @@ def derive_demand_distribution(
                 base_daily_std=0.0,
                 scenario_daily_mean=0.0,
                 scenario_daily_std=0.0,
+                is_fallback=False,
                 note="Historical records and average daily demand are both zero.",
             )
 
+        use_fallback = emp_mean <= 0.0
         base_mean = emp_mean if emp_mean > 0 else configured_avg
         base_std = emp_std if emp_mean > 0 else round(configured_avg * DEFAULT_FALLBACK_CV, 4)
+        note = (
+            f"Daily demand mean ({base_mean:.2f}) and sample std ({base_std:.2f}) "
+            f"derived from {n_hist} historical DemandRecord observations."
+            if not use_fallback
+            else (
+                f"Historical demand mean is 0 across {n_hist} records; falling back to "
+                f"configured average_daily_demand ({configured_avg:.2f}/day) with 15% CV."
+            )
+        )
         return DemandDistributionInfo(
-            source="historical_demand_records",
+            source="historical_demand_records" if not use_fallback else "fallback_assumed_15pct_cv",
             historical_record_count=n_hist,
             base_daily_mean=round(base_mean, 4),
             base_daily_std=round(base_std, 4),
             scenario_daily_mean=round(base_mean * scale, 4),
             scenario_daily_std=round(base_std * scale, 4),
-            note=(
-                f"Daily demand mean ({base_mean:.2f}) and sample std ({base_std:.2f}) "
-                f"derived from {n_hist} historical DemandRecord observations."
-            ),
+            is_fallback=use_fallback,
+            note=note,
         )
 
-    # Insufficient historical observations (< 3)
     if configured_avg <= 0.0:
         return DemandDistributionInfo(
             source="zero_demand",
@@ -195,6 +226,7 @@ def derive_demand_distribution(
             base_daily_std=0.0,
             scenario_daily_mean=0.0,
             scenario_daily_std=0.0,
+            is_fallback=False,
             note=(
                 f"Only {n_hist} historical record(s) found and average_daily_demand is 0; "
                 "zero demand modeled."
@@ -209,6 +241,7 @@ def derive_demand_distribution(
         base_daily_std=round(fallback_std, 4),
         scenario_daily_mean=round(configured_avg * scale, 4),
         scenario_daily_std=round(fallback_std * scale, 4),
+        is_fallback=True,
         note=(
             f"Only {n_hist} historical demand record(s) available (< {MIN_HIST_RECORDS_FOR_EMPIRICAL_STD}); "
             f"using product.average_daily_demand ({configured_avg:.2f}/day) with documented fallback "
@@ -222,15 +255,17 @@ def derive_delay_uncertainty(
     supplier_delay_days: int,
 ) -> DelayUncertaintyInfo:
     """Derive supplier lead-time uncertainty from supplier reliability score."""
-    base_lead = int(product.supplier_lead_time_days)
+    base_lead = max(1, int(product.supplier_lead_time_days))
+    delay_shock = max(0, int(supplier_delay_days))
     supplier = getattr(product, "supplier", None)
     if supplier is None or supplier.reliability_score is None:
         return DelayUncertaintyInfo(
             base_lead_time_days=base_lead,
-            scenario_delay_days=supplier_delay_days,
+            scenario_delay_days=delay_shock,
             supplier_reliability_score=None,
             late_delivery_probability=0.15,
             expected_extra_delay_when_late=max(1.0, round(base_lead * 0.25, 2)),
+            is_fallback=True,
             note=(
                 "Supplier reliability unavailable; fallback 15% late-delivery probability "
                 "applied to replenishment orders."
@@ -242,14 +277,15 @@ def derive_delay_uncertainty(
     mean_extra = max(1.0, round(base_lead * 0.25, 2))
     return DelayUncertaintyInfo(
         base_lead_time_days=base_lead,
-        scenario_delay_days=supplier_delay_days,
+        scenario_delay_days=delay_shock,
         supplier_reliability_score=rel_score,
         late_delivery_probability=p_late,
         expected_extra_delay_when_late=mean_extra,
+        is_fallback=False,
         note=(
             f"Supplier '{supplier.name}' reliability score is {rel_score:.2f}%, giving a "
             f"{p_late * 100:.2f}% chance per order of an additional Poisson delay "
-            f"(mean {mean_extra:.2f} days) on top of {base_lead + supplier_delay_days} days."
+            f"(mean {mean_extra:.2f} days) on top of {base_lead + delay_shock} days expected lead time."
         ),
     )
 
@@ -282,8 +318,7 @@ def generate_stochastic_matrices(
         )
         demand_matrix = np.maximum(0.0, raw)
 
-    # Extra random delay sampled per (iteration, trigger_day) for reproducibility
-    base_effective_lead = delay_info.base_lead_time_days + delay_info.scenario_delay_days
+    base_effective_lead = max(1, delay_info.base_lead_time_days + delay_info.scenario_delay_days)
     if delay_info.late_delivery_probability <= 0.0:
         lead_time_matrix = np.full((iterations, duration_days), base_effective_lead, dtype=int)
     else:
@@ -292,7 +327,7 @@ def generate_stochastic_matrices(
             lam=max(0.1, delay_info.expected_extra_delay_when_late - 1.0),
             size=(iterations, duration_days),
         )
-        lead_time_matrix = base_effective_lead + np.where(is_late, extra, 0)
+        lead_time_matrix = np.maximum(1, base_effective_lead + np.where(is_late, extra, 0))
 
     return demand_matrix, lead_time_matrix
 
@@ -310,7 +345,11 @@ def execute_vectorized_inventory_simulation(
     """
     iterations, duration_days = demand_matrix.shape
 
-    stock = np.full(iterations, float(max(0, initial_stock)), dtype=float)
+    start_stock = float(max(0, initial_stock))
+    stock = np.full(iterations, start_stock, dtype=float)
+    min_stock = np.full(iterations, start_stock, dtype=float)
+    cumulative_stock = np.zeros(iterations, dtype=float)
+
     on_order = np.zeros(iterations, dtype=float)
     arrival_day = np.full(iterations, -1, dtype=int)
     unmet_total = np.zeros(iterations, dtype=float)
@@ -337,6 +376,8 @@ def execute_vectorized_inventory_simulation(
         stock -= fulfilled
         consumed_total += fulfilled
         unmet_total += shortfall
+        cumulative_stock += stock
+        min_stock = np.minimum(min_stock, stock)
 
         stockout_today = shortfall > 1e-9
         stockout_days += stockout_today.astype(int)
@@ -356,8 +397,12 @@ def execute_vectorized_inventory_simulation(
                 orders_triggered[trigger_mask] += 1
                 units_ordered[trigger_mask] += float(replenishment_qty)
 
+    avg_stock = cumulative_stock / max(1, duration_days)
+
     return VectorizedSimulationTrace(
         ending_stock=stock,
+        average_stock=avg_stock,
+        min_stock=min_stock,
         unmet_demand=unmet_total,
         consumed_inventory=consumed_total,
         total_demand=np.sum(demand_matrix, axis=1),
@@ -410,12 +455,23 @@ def run_monte_carlo_simulation(
     stockout_prob = round(stockout_count / sim_input.iterations, 4)
     avg_unmet = round(float(np.mean(trace.unmet_demand)), 2)
     avg_remaining = round(float(np.mean(trace.ending_stock)), 2)
+    avg_inv_level = round(float(np.mean(trace.average_stock)), 2)
+    min_inventory = round(float(np.min(trace.min_stock)), 2)
     avg_consumed = round(float(np.mean(trace.consumed_inventory)), 2)
     avg_total_demand = round(float(np.mean(trace.total_demand)), 2)
     avg_stockout_days = round(float(np.mean(trace.stockout_days)), 2)
+    max_stockout_days = int(np.max(trace.stockout_days))
+    conditional_shortage_days = (
+        round(float(np.mean(trace.stockout_days[trace.stockout_occurred])), 2)
+        if stockout_count > 0
+        else 0.0
+    )
+    service_level = (
+        round(min(1.0, avg_consumed / avg_total_demand), 4)
+        if avg_total_demand > 0.0
+        else 1.0
+    )
 
-    # Best-case = iteration with minimum unmet demand & maximum remaining stock
-    # Worst-case = iteration with maximum unmet demand & minimum remaining stock
     best_idx = int(np.lexsort((-trace.ending_stock, trace.unmet_demand))[0])
     worst_idx = int(np.lexsort((trace.ending_stock, -trace.unmet_demand))[0])
 
@@ -433,21 +489,29 @@ def run_monte_carlo_simulation(
         for p, r, u, c in zip(pct_levels, rem_pcts, unmet_pcts, cons_pcts)
     }
 
+    p95_outcome = (
+        percentiles["p95"] if sim_input.iterations >= MIN_ITERATIONS_FOR_P95 else None
+    )
+
     unit_cost = float(product.unit_price)
     median_unmet = percentiles["p50"]["unmet_demand"]
-    p95_unmet = percentiles["p95"]["unmet_demand"]
+    p90_unmet = percentiles["p90"]["unmet_demand"]
+    p95_unmet = percentiles["p95"]["unmet_demand"] if p95_outcome else None
     worst_unmet = round(float(trace.unmet_demand[worst_idx]), 2)
 
     financial_exposure = {
         "unit_acquisition_cost": round(unit_cost, 2),
         "average_unmet_demand_cost": round(avg_unmet * unit_cost, 2),
         "median_unmet_demand_cost": round(median_unmet * unit_cost, 2),
-        "p95_unmet_demand_cost": round(p95_unmet * unit_cost, 2),
+        "p90_unmet_demand_cost": round(p90_unmet * unit_cost, 2),
+        "p95_unmet_demand_cost": round(p95_unmet * unit_cost, 2) if p95_unmet is not None else None,
         "worst_case_unmet_demand_cost": round(worst_unmet * unit_cost, 2),
         "average_ending_inventory_value": round(avg_remaining * unit_cost, 2),
         "formula": "unmet_demand_acquisition_cost = simulated_unmet_demand_units * product.unit_price",
+        "cost_type": "simulated_exposure_at_acquisition_cost",
     }
 
+    uses_fallback = demand_info.is_fallback or delay_info.is_fallback
     assumptions = [
         f"Iterations: {sim_input.iterations}; Simulation horizon: {sim_input.duration_days} days; Seed: {seed_used}.",
         f"Initial stock: {product.current_stock} units; Reorder threshold: {product.reorder_level} units; Batch size: {replenishment_qty} units.",
@@ -455,6 +519,10 @@ def run_monte_carlo_simulation(
         delay_info.note,
         "Daily demand samples are drawn from a non-negative normal distribution N(mean, std) clipped at 0.",
     ]
+    if p95_outcome is None:
+        assumptions.append(
+            f"P95 outcome omitted because fewer than {MIN_ITERATIONS_FOR_P95} iterations were requested."
+        )
 
     return MonteCarloResult(
         product_id=product.id,
@@ -468,9 +536,14 @@ def run_monte_carlo_simulation(
         stockout_probability=stockout_prob,
         stockout_frequency_count=stockout_count,
         stockout_frequency_rate=round(stockout_prob * 100.0, 2),
+        service_level=service_level,
         average_stockout_days=avg_stockout_days,
+        conditional_shortage_duration_days=conditional_shortage_days,
+        max_stockout_days=max_stockout_days,
         average_unmet_demand=avg_unmet,
         average_remaining_inventory=avg_remaining,
+        average_inventory_level=avg_inv_level,
+        minimum_inventory=min_inventory,
         expected_inventory_consumption=avg_consumed,
         expected_total_demand=avg_total_demand,
         best_case_outcome={
@@ -486,7 +559,10 @@ def run_monte_carlo_simulation(
             "stockout_days": int(trace.stockout_days[worst_idx]),
         },
         median_outcome=percentiles["p50"],
+        p90_outcome=percentiles["p90"],
+        p95_outcome=p95_outcome,
         percentiles=percentiles,
         estimated_financial_exposure=financial_exposure,
+        uses_fallback_assumptions=uses_fallback,
         assumptions=assumptions,
     )

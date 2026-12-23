@@ -1,10 +1,27 @@
 # SupplySage AI
 
-**Tagline:** Predict. Prevent. Optimize.
+**Tagline:** Predict. Stress-Test. Optimize.
 
-SupplySage AI is a modular Django-based supply chain intelligence and decision-support platform designed to help operations teams monitor inventory health, forecast short-term demand, detect stockout and supplier risks, and simulate disruption scenarios before making manual procurement decisions.
+SupplySage AI is an enterprise-style Django supply chain intelligence and decision-support platform designed to help operations teams predict demand, detect inventory and supplier risks, run Monte Carlo disruption simulations, benchmark Traditional vs. SupplySage inventory strategies using common random numbers, quantify financial exposure, and explore insights with a Gemini-powered AI Copilot.
 
-> **Decision-Support Scope:** SupplySage AI does **not** perform automatic procurement or place supplier orders. All forecasts, risk classifications, simulation outputs, and recommendations are advisory tools for human operators.
+> **Decision-Support Scope:** SupplySage AI does **not** perform automatic procurement or place supplier orders. All forecasts, heuristic risk classifications, simulation outputs, and recommendations are advisory tools for human operators.
+
+---
+
+## Core Architecture Flow
+
+```mermaid
+flowchart LR
+    DB["SQLite / PostgreSQL (Django ORM)"] --> F["Forecasting (MA + Ridge + Backtest)"]
+    DB --> R["Risk & Financial Analytics"]
+    DB --> S["Monte Carlo & Strategy Benchmark"]
+    F --> R
+    F --> S
+    R --> UI["Enterprise SaaS UI (Bootstrap 5 + Plotly)"]
+    S --> UI
+    R --> AI["Gemini AI Copilot (Structured Intents)"]
+    S --> AI
+```
 
 ---
 

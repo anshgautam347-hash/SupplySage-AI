@@ -14,19 +14,17 @@ from inventory.models import Product
 def copilot_index(request):
     """Render the integrated AI Copilot chat interface."""
     sample_products = list(Product.objects.order_by("name").values_list("name", "sku")[:4])
-    suggestions = []
+    suggestions = ["Which products have the highest stockout risk?"]
     if sample_products:
         first_name, first_sku = sample_products[0]
         suggestions.append(f"Explain the inventory risk for {first_name} ({first_sku})")
         suggestions.append(
             f"Simulate a 30% demand increase and 7 day supplier delay for {first_sku} over 30 days"
         )
-        if len(sample_products) > 1:
-            second_name, second_sku = sample_products[1]
-            suggestions.append(f"What is the stockout risk for {second_name}?")
-            suggestions.append(
-                f"What happens to {second_sku} if demand rises 25% for 45 days?"
-            )
+        suggestions.append(
+            f"Compare traditional and SupplySage strategies for {first_sku} with a 20% demand spike"
+        )
+    suggestions.append("Explain the financial exposure across our inventory")
 
     gemini_configured = bool(
         getattr(settings, "GEMINI_API_KEY", "") and getattr(settings, "GEMINI_MODEL", "")

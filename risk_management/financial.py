@@ -12,16 +12,20 @@ from risk_management.services import RiskAssessment, assess_all_products, assess
 from simulation.monte_carlo import MonteCarloInput, run_monte_carlo_simulation
 
 EXCESS_STOCK_DAYS_THRESHOLD = 90
+ANNUAL_HOLDING_COST_RATE = 0.20
 
 FINANCIAL_FORMULAS = {
-    "total_inventory_value": "sum(product.current_stock * product.unit_price)",
-    "inventory_value_at_risk": "sum(product.current_stock * product.unit_price) for products classified High or Medium Risk",
+    "total_inventory_value": "sum(product.current_stock * product.unit_price) [actual recorded acquisition valuation]",
+    "inventory_value_at_risk": "sum(product.current_stock * product.unit_price) for products classified High or Medium Risk [estimated]",
     "excess_inventory_value": (
         f"sum(max(0, product.current_stock - ({EXCESS_STOCK_DAYS_THRESHOLD} * effective_daily_demand)) "
-        "* product.unit_price)"
+        "* product.unit_price) [estimated]"
     ),
-    "unmet_demand_acquisition_cost": "simulated_unmet_demand_units * product.unit_price",
-    "total_scenario_financial_exposure": "unmet_demand_acquisition_cost + excess_inventory_value",
+    "estimated_holding_cost_per_30d": (
+        f"total_inventory_value * {ANNUAL_HOLDING_COST_RATE:.0%} * (30 / 365) [estimated carrying cost assumption]"
+    ),
+    "unmet_demand_acquisition_cost": "simulated_unmet_demand_units * product.unit_price [simulated exposure]",
+    "total_scenario_financial_exposure": "unmet_demand_acquisition_cost + excess_inventory_value [simulated exposure]",
 }
 
 
@@ -41,6 +45,7 @@ class ProductFinancialImpact:
     excess_inventory_value: float
     scenario_exposures: List[Dict[str, Any]] = field(default_factory=list)
     data_notes: List[str] = field(default_factory=list)
+    estimated_holding_cost_per_30d: float = 0.0
 
 
 @dataclass
@@ -57,6 +62,16 @@ class PortfolioFinancialImpact:
     products: List[ProductFinancialImpact]
     formulas: Dict[str, str] = field(default_factory=lambda: dict(FINANCIAL_FORMULAS))
     data_quality_notes: List[str] = field(default_factory=list)
+    estimated_holding_cost_per_30d: float = 0.0
+    cost_classification: Dict[str, str] = field(
+        default_factory=lambda: {
+            "total_inventory_value": "actual_recorded_acquisition_cost",
+            "inventory_value_at_risk": "estimated_exposure",
+            "excess_inventory_value": "estimated_excess_capital",
+            "estimated_holding_cost_per_30d": "estimated_assumption_20pct_annual",
+            "scenario_exposures": "simulated_financial_exposure",
+        }
+    )
 
 
 def _evaluate_product_financials(
@@ -78,6 +93,7 @@ def _evaluate_product_financials(
         excess_units = 0.0
 
     excess_val = round(excess_units * unit_cost, 2)
+    holding_30d = round(stock_val * ANNUAL_HOLDING_COST_RATE * (30.0 / 365.0), 2)
 
     data_notes: List[str] = []
     if unit_cost <= 0.0:
@@ -127,6 +143,7 @@ def _evaluate_product_financials(
         excess_inventory_value=excess_val,
         scenario_exposures=scenario_exposures,
         data_notes=data_notes,
+        estimated_holding_cost_per_30d=holding_30d,
     )
 
 
@@ -165,6 +182,7 @@ def analyze_financial_impact(
     high_risk_val = 0.0
     med_risk_val = 0.0
     excess_val = 0.0
+    holding_val_30d = 0.0
 
     scenario_totals: Dict[str, Dict[str, float]] = {
         sc["name"]: {
@@ -191,6 +209,7 @@ def analyze_financial_impact(
         elif imp.risk_level == "Medium":
             med_risk_val += imp.total_inventory_value
         excess_val += imp.excess_inventory_value
+        holding_val_30d += imp.estimated_holding_cost_per_30d
 
         if imp.unit_acquisition_cost <= 0.0:
             data_quality_notes.append(f"{imp.sku}: unit_price is 0.00.")
@@ -239,4 +258,5 @@ def analyze_financial_impact(
         scenario_summaries=scenario_summaries,
         products=product_impacts,
         data_quality_notes=data_quality_notes,
+        estimated_holding_cost_per_30d=round(holding_val_30d, 2),
     )

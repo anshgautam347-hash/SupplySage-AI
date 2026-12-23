@@ -54,6 +54,7 @@ def generate_demand_forecast(
     horizon_days: int = 7,
     window_days: int = 7,
     prefer_ml: bool = True,
+    preloaded_records: Optional[List[tuple]] = None,
 ) -> ForecastResult:
     """
     Generate a demand forecast for a product from stored DemandRecord history.
@@ -63,11 +64,14 @@ def generate_demand_forecast(
     - >= 14 records and prefer_ml=True: uses Scikit-learn Ridge regression on
       time trend + day-of-week cyclical features, alongside moving-average baseline.
     """
-    records = list(
-        DemandRecord.objects.filter(product=product)
-        .order_by("date")
-        .values_list("date", "units_demanded")
-    )
+    if preloaded_records is not None:
+        records = preloaded_records
+    else:
+        records = list(
+            DemandRecord.objects.filter(product=product)
+            .order_by("date")
+            .values_list("date", "units_demanded")
+        )
 
     if not records:
         return ForecastResult(

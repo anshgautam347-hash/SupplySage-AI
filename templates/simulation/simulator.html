@@ -162,14 +162,20 @@
               <div class="row g-2 mb-3">
                 <div class="col-6 col-md-3">
                   <div class="p-2 border rounded bg-light">
+                    <div class="spec-label">Service Level</div>
+                    <div class="fw-bold tabular-nums">{% widthratio mc_result.service_level 1 100 %}%</div>
+                  </div>
+                </div>
+                <div class="col-6 col-md-3">
+                  <div class="p-2 border rounded bg-light">
                     <div class="spec-label">Avg Unmet Demand</div>
                     <div class="fw-bold tabular-nums">{{ mc_result.average_unmet_demand|floatformat:1 }} units</div>
                   </div>
                 </div>
                 <div class="col-6 col-md-3">
                   <div class="p-2 border rounded bg-light">
-                    <div class="spec-label">Avg Ending Stock</div>
-                    <div class="fw-bold tabular-nums">{{ mc_result.average_remaining_inventory|floatformat:1 }} units</div>
+                    <div class="spec-label">Avg / Min Stock</div>
+                    <div class="fw-bold tabular-nums">{{ mc_result.average_inventory_level|floatformat:1 }} / {{ mc_result.minimum_inventory|floatformat:1 }}</div>
                   </div>
                 </div>
                 <div class="col-6 col-md-3">
@@ -178,17 +184,15 @@
                     <div class="fw-bold tabular-nums">${{ mc_result.estimated_financial_exposure.average_unmet_demand_cost|floatformat:0|intcomma }}</div>
                   </div>
                 </div>
-                <div class="col-6 col-md-3">
-                  <div class="p-2 border rounded bg-light">
-                    <div class="spec-label">P95 Acq. Exposure</div>
-                    <div class="fw-bold tabular-nums">${{ mc_result.estimated_financial_exposure.p95_unmet_demand_cost|floatformat:0|intcomma }}</div>
-                  </div>
-                </div>
               </div>
               <div class="small text-muted">
-                <strong>Median (P50):</strong> {{ mc_result.median_outcome.remaining_inventory }} units left, {{ mc_result.median_outcome.unmet_demand }} unmet &middot;
-                <strong>Worst Case:</strong> {{ mc_result.worst_case_outcome.unmet_demand }} unmet &middot;
-                <strong>Best Case:</strong> {{ mc_result.best_case_outcome.remaining_inventory }} units left.
+                <strong>P50:</strong> {{ mc_result.median_outcome.unmet_demand }} unmet ({{ mc_result.median_outcome.remaining_inventory }} left) &middot;
+                <strong>P90:</strong> {{ mc_result.p90_outcome.unmet_demand }} unmet &middot;
+                {% if mc_result.p95_outcome %}<strong>P95:</strong> {{ mc_result.p95_outcome.unmet_demand }} unmet (${{ mc_result.estimated_financial_exposure.p95_unmet_demand_cost|floatformat:0|intcomma }}) &middot;{% endif %}
+                <strong>Avg Shortage:</strong> {{ mc_result.average_stockout_days }}d (max {{ mc_result.max_stockout_days }}d)
+                {% if mc_result.uses_fallback_assumptions %}
+                  <span class="status-badge status-warning ms-1">Fallback Assumptions</span>
+                {% endif %}
               </div>
             </div>
           </div>
@@ -199,20 +203,22 @@
           <div class="panel mb-3">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">Strategy Comparison (Identical Realizations)</h2>
+                <h2 class="panel-title">Strategy Comparison (Common Random Numbers)</h2>
                 <p class="panel-subtitle">{{ strategy_comparison.comparison_deltas.summary }}</p>
               </div>
+              <span class="status-badge status-info">Winner: {{ strategy_comparison.explanation.better_strategy_for_scenario }}</span>
             </div>
             <div class="table-responsive">
               <table class="table data-table align-middle">
                 <thead>
                   <tr>
                     <th>Strategy</th>
-                    <th class="text-end">Reorder Point</th>
+                    <th class="text-end">ROP</th>
                     <th class="text-end">Stockout Prob.</th>
+                    <th class="text-end">Service Level</th>
                     <th class="text-end">Avg Unmet</th>
-                    <th class="text-end">Ending Stock</th>
-                    <th class="text-end">Utilization</th>
+                    <th class="text-end">Avg Stock</th>
+                    <th class="text-end">Est. Holding</th>
                     <th class="text-end">Total Exposure</th>
                   </tr>
                 </thead>
@@ -224,9 +230,10 @@
                     </td>
                     <td class="text-end tabular-nums">{{ strategy_comparison.traditional.policy.reorder_point|floatformat:0 }}</td>
                     <td class="text-end tabular-nums">{{ strategy_comparison.traditional.stockout_probability|floatformat:2 }}</td>
+                    <td class="text-end tabular-nums">{% widthratio strategy_comparison.traditional.service_level 1 100 %}%</td>
                     <td class="text-end tabular-nums">{{ strategy_comparison.traditional.average_unmet_demand|floatformat:1 }}</td>
-                    <td class="text-end tabular-nums">{{ strategy_comparison.traditional.remaining_inventory|floatformat:1 }}</td>
-                    <td class="text-end tabular-nums">{{ strategy_comparison.traditional.inventory_utilization|floatformat:2 }}</td>
+                    <td class="text-end tabular-nums">{{ strategy_comparison.traditional.average_inventory|floatformat:1 }}</td>
+                    <td class="text-end tabular-nums">${{ strategy_comparison.traditional.financial_exposure.estimated_holding_cost|floatformat:0|intcomma }}</td>
                     <td class="text-end tabular-nums">${{ strategy_comparison.traditional.financial_exposure.total_exposure_cost|floatformat:0|intcomma }}</td>
                   </tr>
                   <tr>
@@ -236,13 +243,19 @@
                     </td>
                     <td class="text-end tabular-nums">{{ strategy_comparison.supplysage.policy.reorder_point|floatformat:0 }}</td>
                     <td class="text-end tabular-nums fw-semibold">{{ strategy_comparison.supplysage.stockout_probability|floatformat:2 }}</td>
+                    <td class="text-end tabular-nums fw-semibold">{% widthratio strategy_comparison.supplysage.service_level 1 100 %}%</td>
                     <td class="text-end tabular-nums">{{ strategy_comparison.supplysage.average_unmet_demand|floatformat:1 }}</td>
-                    <td class="text-end tabular-nums">{{ strategy_comparison.supplysage.remaining_inventory|floatformat:1 }}</td>
-                    <td class="text-end tabular-nums">{{ strategy_comparison.supplysage.inventory_utilization|floatformat:2 }}</td>
+                    <td class="text-end tabular-nums">{{ strategy_comparison.supplysage.average_inventory|floatformat:1 }}</td>
+                    <td class="text-end tabular-nums">${{ strategy_comparison.supplysage.financial_exposure.estimated_holding_cost|floatformat:0|intcomma }}</td>
                     <td class="text-end tabular-nums">${{ strategy_comparison.supplysage.financial_exposure.total_exposure_cost|floatformat:0|intcomma }}</td>
                   </tr>
                 </tbody>
               </table>
+            </div>
+            <div class="panel-body border-top bg-light py-2 small text-secondary">
+              <div class="mb-1"><strong>Why they differ:</strong> {{ strategy_comparison.explanation.why_they_differ }}</div>
+              <div class="mb-1"><strong>Trade-offs:</strong> {{ strategy_comparison.explanation.trade_offs|join:" " }}</div>
+              <div class="text-muted"><strong>Confidence:</strong> {{ strategy_comparison.explanation.confidence_note }}</div>
             </div>
           </div>
         {% endif %}

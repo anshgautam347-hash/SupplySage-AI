@@ -1,9 +1,12 @@
 ﻿from decimal import Decimal
 from unittest.mock import patch
 
+from django.contrib.auth.models import User
 from django.test import TestCase
+from django.urls import reverse
 
 from ai_copilot.intent import validate_intent
+from ai_copilot.resolver import ProductNotFoundError
 from inventory.models import Product
 from suppliers.models import Supplier
 
@@ -16,6 +19,20 @@ class IntentTests(TestCase):
         })
         self.assertEqual(result["supplier_delay_days"], 5.0)
 
+    def test_valid_new_intents_pass(self):
+        self.assertEqual(
+            validate_intent({"intent": "high_risk_summary"})["intent"],
+            "high_risk_summary",
+        )
+        self.assertEqual(
+            validate_intent({"intent": "financial_exposure"})["intent"],
+            "financial_exposure",
+        )
+        self.assertEqual(
+            validate_intent({"intent": "compare_strategies", "product": "TST-001"})["product"],
+            "TST-001",
+        )
+
     def test_demand_out_of_range_is_rejected(self):
         with self.assertRaises(ValueError):
             validate_intent({
@@ -27,17 +44,22 @@ class IntentTests(TestCase):
         with self.assertRaises(ValueError):
             validate_intent({"intent": "place_order", "product": "TST-001"})
 
+    def test_missing_product_rejected_for_product_intent(self):
+        with self.assertRaises(ValueError):
+            validate_intent({"intent": "compare_strategies"})
+
 
 class OrchestratorTests(TestCase):
     def setUp(self):
+        self.user = User.objects.create_user(username="copilot_user", password="StrongPassword!123")
         supplier = Supplier.objects.create(
             name="Test Supplier", contact_person="A", email="a@example.com",
             phone="1", location="X", average_delivery_time=7,
-            reliability_score=Decimal("90"),
+            reliability_score=Decimal("82"),
         )
         Product.objects.create(
-            name="Test Belt", sku="TST-001", category="Parts", current_stock=50,
-            reorder_level=10, unit_price=Decimal("5"), average_daily_demand=Decimal("4"),
+            name="Test Belt", sku="TST-001", category="Parts", current_stock=20,
+            reorder_level=30, unit_price=Decimal("15"), average_daily_demand=Decimal("6"),
             supplier=supplier, supplier_lead_time_days=7,
         )
 
@@ -48,3 +70,55 @@ class OrchestratorTests(TestCase):
         result = answer("Is Test Belt at risk?")
         self.assertEqual(result["type"], "risk")
         self.assertEqual(result["product"], "TST-001")
+        self.assertIn("contributing_factors", result)
+
+    @patch("ai_copilot.orchestrator.ask_gemini",
+           return_value='{"intent": "high_risk_summary"}')
+    def test_high_risk_summary_intent(self, _mock):
+        from ai_copilot.orchestrator import answer
+        result = answer("Which products have the highest stockout risk?")
+        self.assertEqual(result["type"], "high_risk_summary")
+        self.assertEqual(result["high_risk_count"], 1)
+        self.assertEqual(len(result["products"]), 1)
+
+    @patch("ai_copilot.orchestrator.ask_gemini",
+           return_value='{"intent": "compare_strategies", "product": "TST-001", "demand_increase_pct": 20, "supplier_delay_days": 5, "duration_days": 30}')
+    def test_compare_strategies_intent(self, _mock):
+        from ai_copilot.orchestrator import answer
+        result = answer("Compare strategies for TST-001")
+        self.assertEqual(result["type"], "strategy_comparison")
+        self.assertIn("traditional", result)
+        self.assertIn("supplysage", result)
+        self.assertIn("trade_offs", result)
+
+    @patch("ai_copilot.orchestrator.ask_gemini",
+           return_value='{"intent": "financial_exposure"}')
+    def test_financial_exposure_intent(self, _mock):
+        from ai_copilot.orchestrator import answer
+        result = answer("Explain the financial exposure")
+        self.assertEqual(result["type"], "financial_exposure")
+        self.assertEqual(result["total_inventory_value"], 300.0)
+
+    @patch("ai_copilot.orchestrator.ask_gemini", return_value="not valid json {{{")
+    def test_malformed_json_raises_value_error(self, _mock):
+        from ai_copilot.orchestrator import answer
+        with self.assertRaises(ValueError):
+            answer("Broken reply")
+
+    @patch("ai_copilot.orchestrator.ask_gemini",
+           return_value='{"intent": "explain_risk", "product": "MISSING-999"}')
+    def test_missing_product_raises_not_found(self, _mock):
+        from ai_copilot.orchestrator import answer
+        with self.assertRaises(ProductNotFoundError):
+            answer("Risk for MISSING-999")
+
+    @patch("ai_copilot.orchestrator.ask_gemini", side_effect=RuntimeError("API timeout"))
+    def test_api_failure_returns_503(self, _mock):
+        self.client.force_login(self.user)
+        resp = self.client.post(
+            reverse("ai_copilot:ask"),
+            data='{"question": "Explain risk for TST-001"}',
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 503)
+        self.assertIn("error", resp.json())

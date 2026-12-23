@@ -1,10 +1,13 @@
 """Rule-based inventory risk detection and explainable recommendation services."""
+from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+import numpy as np
 import plotly.graph_objects as go
 from plotly.offline import plot as plotly_plot
 
+from forecasting.models import DemandRecord
 from forecasting.services import generate_demand_forecast
 from inventory.models import Product
 
@@ -28,6 +31,9 @@ class RiskAssessment:
     explanation: str
     suggested_actions: List[str] = field(default_factory=list)
     is_excess_stock: bool = False
+    demand_std: float = 0.0
+    demand_cv: float = 0.0
+    contributing_factors: List[str] = field(default_factory=list)
 
     @property
     def badge_class(self) -> str:
@@ -58,16 +64,39 @@ class Recommendation:
         )
 
 
-def assess_product_risk(product: Product) -> RiskAssessment:
+def assess_product_risk(
+    product: Product,
+    preloaded_records: Optional[List[tuple]] = None,
+) -> RiskAssessment:
     """
     Evaluate a product's stockout and supply risk using deterministic heuristic rules.
     Combines current stock, reorder level, supplier lead time, average daily demand,
-    and 7-day forecasted demand when historical records exist.
+    historical demand variability, supplier reliability, and 7-day forecasted demand.
     """
-    forecast = generate_demand_forecast(product, horizon_days=7, prefer_ml=True)
+    if preloaded_records is None:
+        preloaded_records = list(
+            DemandRecord.objects.filter(product=product)
+            .order_by("date")
+            .values_list("date", "units_demanded")
+        )
+
+    forecast = generate_demand_forecast(
+        product,
+        horizon_days=7,
+        prefer_ml=True,
+        preloaded_records=preloaded_records,
+    )
     avg_demand = float(product.average_daily_demand)
     forecast_7d_total: Optional[float] = None
     forecast_daily_avg: Optional[float] = None
+
+    demand_std = 0.0
+    demand_cv = 0.0
+    if len(preloaded_records) >= 3:
+        vals = np.array([float(r[1]) for r in preloaded_records], dtype=float)
+        mean_val = float(np.mean(vals))
+        demand_std = round(float(np.std(vals, ddof=1)), 2)
+        demand_cv = round(demand_std / mean_val, 4) if mean_val > 0 else 0.0
 
     if forecast.has_sufficient_data:
         forecast_7d_total = forecast.forecast_7d_total
@@ -86,15 +115,16 @@ def assess_product_risk(product: Product) -> RiskAssessment:
 
     reasons: List[str] = []
     actions: List[str] = []
+    contributing_factors: List[str] = []
     risk_level = "Low"
     is_excess = False
 
     supplier_reliability = float(product.supplier.reliability_score)
 
-    # Rule evaluation (High -> Medium -> Low)
     if product.current_stock == 0:
         risk_level = "High"
         reasons.append("Current stock is 0 units (immediate stockout).")
+        contributing_factors.append("Zero on-hand inventory")
         actions.append("Review emergency replenishment options with the supplier immediately.")
     elif days_remaining is not None and days_remaining <= lead_time:
         risk_level = "High"
@@ -102,6 +132,7 @@ def assess_product_risk(product: Product) -> RiskAssessment:
             f"Estimated {days_remaining} days of inventory remaining is at or below the "
             f"{lead_time}-day supplier lead time."
         )
+        contributing_factors.append(f"Stock cover ({days_remaining}d) <= lead time ({lead_time}d)")
         actions.append(
             f"Evaluate placing a manual replenishment review before stock depletes in ~{days_remaining} days."
         )
@@ -113,7 +144,13 @@ def assess_product_risk(product: Product) -> RiskAssessment:
             f"Stock ({product.current_stock} units) is at or below reorder level ({product.reorder_level}) "
             f"with only {days_remaining} days of cover against a {lead_time}-day lead time."
         )
+        contributing_factors.append("Below reorder threshold with <1.25x lead-time cover")
         actions.append("Prioritize reorder quantity review and confirm supplier delivery capacity.")
+
+    if demand_cv >= 0.30:
+        contributing_factors.append(f"High demand variability (CV={demand_cv:.2f})")
+    if supplier_reliability < 80.0:
+        contributing_factors.append(f"Low supplier reliability ({supplier_reliability:.1f}%)")
 
     if risk_level != "High":
         medium_triggers: List[str] = []
@@ -121,10 +158,12 @@ def assess_product_risk(product: Product) -> RiskAssessment:
             medium_triggers.append(
                 f"current stock ({product.current_stock}) is at or below the reorder level ({product.reorder_level})"
             )
+            contributing_factors.append("At or below reorder level")
         if days_remaining is not None and days_remaining <= lead_time * 2.0:
             medium_triggers.append(
                 f"estimated {days_remaining} days remaining provides less than 2x lead-time buffer ({lead_time} days)"
             )
+            contributing_factors.append("Less than 2x lead-time buffer")
         if (
             forecast_daily_avg is not None
             and avg_demand > 0
@@ -133,6 +172,7 @@ def assess_product_risk(product: Product) -> RiskAssessment:
             medium_triggers.append(
                 f"7-day forecasted daily demand ({forecast_daily_avg}/day) exceeds baseline average ({avg_demand}/day) by >=20%"
             )
+            contributing_factors.append("Forecasted demand surge (>=20%)")
         if supplier_reliability < 80.0 and (
             days_remaining is not None and days_remaining <= lead_time * 2.5
         ):
@@ -155,11 +195,13 @@ def assess_product_risk(product: Product) -> RiskAssessment:
             reasons.append(
                 f"Stock covers ~{days_remaining} days of demand (over 90 days), indicating potential excess inventory."
             )
+            contributing_factors.append("Excess cover (>90 days)")
             actions.append("Review holding costs and consider pausing new replenishment reviews.")
         elif days_remaining is None:
             reasons.append(
                 "Zero daily demand recorded; no immediate depletion detected under current inputs."
             )
+            contributing_factors.append("Zero demand baseline")
             actions.append("Verify whether demand rate needs updating or stock is slow-moving.")
         else:
             reasons.append(
@@ -169,6 +211,9 @@ def assess_product_risk(product: Product) -> RiskAssessment:
             actions.append("Maintain routine monitoring cadence.")
 
     if lead_time_demand > product.reorder_level and effective_daily_demand > 0:
+        contributing_factors.append(
+            f"Lead-time demand (~{int(round(lead_time_demand))}) exceeds reorder level ({product.reorder_level})"
+        )
         actions.append(
             f"Consider raising reorder level (currently {product.reorder_level}) toward lead-time demand (~{int(round(lead_time_demand))} units)."
         )
@@ -184,15 +229,34 @@ def assess_product_risk(product: Product) -> RiskAssessment:
         explanation=" ".join(reasons),
         suggested_actions=actions,
         is_excess_stock=is_excess,
+        demand_std=demand_std,
+        demand_cv=demand_cv,
+        contributing_factors=contributing_factors,
     )
 
 
 def assess_all_products(products=None) -> List[RiskAssessment]:
-    """Run risk assessments across all products ordered by severity."""
+    """Run risk assessments across all products in a single demand-record query (no N+1)."""
     if products is None:
-        products = Product.objects.select_related("supplier").all()
+        products = list(Product.objects.select_related("supplier").all())
+    else:
+        products = list(products)
+
+    product_ids = [p.id for p in products]
+    records_by_product: Dict[int, List[tuple]] = defaultdict(list)
+    if product_ids:
+        for prod_id, rec_date, units in (
+            DemandRecord.objects.filter(product_id__in=product_ids)
+            .order_by("date")
+            .values_list("product_id", "date", "units_demanded")
+        ):
+            records_by_product[prod_id].append((rec_date, units))
+
     severity_rank = {"High": 0, "Medium": 1, "Low": 2}
-    assessments = [assess_product_risk(p) for p in products]
+    assessments = [
+        assess_product_risk(p, preloaded_records=records_by_product[p.id])
+        for p in products
+    ]
     assessments.sort(
         key=lambda a: (
             severity_rank.get(a.risk_level, 3),

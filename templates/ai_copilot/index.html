@@ -73,12 +73,20 @@
       </div>
       <div class="panel-body small text-secondary">
         <div class="mb-2">
-          <div class="fw-semibold text-dark"><i class="bi bi-shield-exclamation me-1 text-primary"></i>Risk Explanation</div>
-          <div>Checks current stock, reorder level, lead time, and forecasted demand for a specified product or SKU.</div>
+          <div class="fw-semibold text-dark"><i class="bi bi-shield-exclamation me-1 text-primary"></i>Risk Explanation &amp; Priority Summary</div>
+          <div>Identifies highest-risk SKUs or explains risk factors for a specific product.</div>
+        </div>
+        <div class="mb-2">
+          <div class="fw-semibold text-dark"><i class="bi bi-sliders2 me-1 text-primary"></i>What-If Simulation</div>
+          <div>Runs deterministic and Monte Carlo simulations for demand shifts and supplier delays.</div>
+        </div>
+        <div class="mb-2">
+          <div class="fw-semibold text-dark"><i class="bi bi-bar-chart-steps me-1 text-primary"></i>Strategy Benchmarking</div>
+          <div>Compares Traditional vs. SupplySage inventory strategies using common random numbers.</div>
         </div>
         <div>
-          <div class="fw-semibold text-dark"><i class="bi bi-sliders2 me-1 text-primary"></i>What-If Simulation</div>
-          <div>Runs the deterministic simulator with demand shift (-80% to +500%), supplier delay (0&ndash;180d), and duration (1&ndash;180d).</div>
+          <div class="fw-semibold text-dark"><i class="bi bi-currency-dollar me-1 text-primary"></i>Financial Exposure</div>
+          <div>Summarizes acquisition value at risk, excess inventory, and simulated unmet-demand exposure.</div>
         </div>
       </div>
     </div>
@@ -124,6 +132,17 @@
     return node;
   }
 
+  function formatMoney(v) {
+    const n = Number(v || 0);
+    return "$" + n.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  }
+
+  function renderSourceTag(data) {
+    return data.calculation_source
+      ? `<div class="border-top mt-2 pt-1 text-muted" style="font-size:11px;"><strong>Source:</strong> ${escapeHtml(data.calculation_source)}</div>`
+      : "";
+  }
+
   function renderStructuredResult(data) {
     if (data.type === "risk") {
       const level = String(data.risk_level || "Unknown");
@@ -131,21 +150,81 @@
       const actions = Array.isArray(data.actions)
         ? data.actions.map(a => "<li>" + escapeHtml(a) + "</li>").join("")
         : "";
+      const link = data.product_id ? `<a href="/inventory/${encodeURIComponent(data.product_id)}/" class="small fw-medium">View product &rarr;</a>` : "";
       return `
         <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
           <span class="fw-semibold small">Risk Assessment &middot; ${escapeHtml(data.product)}</span>
           <span class="status-badge ${badgeClass}">${escapeHtml(level)} Risk</span>
         </div>
         <div class="small mb-2">${escapeHtml(data.explanation)}</div>
-        ${actions ? `<div class="small fw-semibold mb-1">Suggested Actions</div><ul class="small text-secondary mb-0 ps-3">${actions}</ul>` : ""}
+        ${actions ? `<div class="small fw-semibold mb-1">Suggested Actions</div><ul class="small text-secondary mb-2 ps-3">${actions}</ul>` : ""}
+        ${link}
+        ${renderSourceTag(data)}
+      `;
+    }
+
+    if (data.type === "high_risk_summary") {
+      const rows = (data.products || []).map(p => `
+        <tr>
+          <td><a href="/inventory/${encodeURIComponent(p.product_id)}/" class="fw-medium">${escapeHtml(p.product_name)}</a> <span class="text-muted">(${escapeHtml(p.sku)})</span></td>
+          <td class="text-end tabular-nums">${escapeHtml(p.current_stock)}</td>
+          <td class="text-end tabular-nums">${p.days_of_inventory_remaining != null ? escapeHtml(p.days_of_inventory_remaining) + "d" : "&mdash;"}</td>
+          <td><span class="status-badge ${p.risk_level === 'High' ? 'status-danger' : 'status-warning'}">${escapeHtml(p.risk_level)}</span></td>
+        </tr>
+      `).join("");
+      return `
+        <div class="fw-semibold small mb-1">Highest-Risk Products</div>
+        <div class="small text-secondary mb-2">${escapeHtml(data.explanation)}</div>
+        ${rows ? `<div class="table-responsive"><table class="table table-sm mb-0 small"><thead><tr><th>Product</th><th class="text-end">Stock</th><th class="text-end">Cover</th><th>Risk</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}
+        ${renderSourceTag(data)}
       `;
     }
 
     if (data.type === "simulation") {
+      const mc = data.monte_carlo_summary || {};
+      const link = data.product_id ? `<a href="/simulation/?product=${encodeURIComponent(data.product_id)}" class="small fw-medium">Open in Simulator &rarr;</a>` : "";
       return `
-        <div class="fw-semibold small mb-1">Simulation Complete &middot; ${escapeHtml(data.product)}</div>
-        <div class="small text-secondary mb-2">Deterministic scenario executed using the SupplySage backend engine.</div>
-        <pre class="small bg-light border rounded p-2 mb-0" style="max-height: 220px; overflow: auto; white-space: pre-wrap;">${escapeHtml(JSON.stringify(data.comparison, null, 2))}</pre>
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+          <span class="fw-semibold small">Simulation Result &middot; ${escapeHtml(data.product)}</span>
+          ${mc.stockout_probability != null ? `<span class="status-badge ${mc.stockout_probability >= 0.4 ? 'status-danger' : 'status-warning'}">${Math.round(mc.stockout_probability * 100)}% Stockout Prob.</span>` : ""}
+        </div>
+        <div class="small mb-2">${escapeHtml(data.explanation || "Simulation executed using SupplySage backend engines.")}</div>
+        ${mc.average_unmet_demand != null ? `<div class="small text-secondary mb-2"><strong>Service Level:</strong> ${Math.round((mc.service_level || 0) * 100)}% &middot; <strong>Avg Unmet:</strong> ${escapeHtml(mc.average_unmet_demand)} units &middot; <strong>Est. Exposure:</strong> ${formatMoney(mc.average_unmet_demand_cost)}</div>` : ""}
+        ${link}
+        ${renderSourceTag(data)}
+      `;
+    }
+
+    if (data.type === "strategy_comparison") {
+      const t = data.traditional || {};
+      const s = data.supplysage || {};
+      return `
+        <div class="fw-semibold small mb-1">Strategy Comparison &middot; ${escapeHtml(data.product)}</div>
+        <div class="small mb-2">${escapeHtml(data.explanation)}</div>
+        <div class="table-responsive">
+          <table class="table table-sm mb-2 small">
+            <thead><tr><th>Strategy</th><th class="text-end">Stockout</th><th class="text-end">Service</th><th class="text-end">Avg Unmet</th><th class="text-end">Exposure</th></tr></thead>
+            <tbody>
+              <tr><td>Traditional</td><td class="text-end tabular-nums">${Math.round((t.stockout_probability || 0) * 100)}%</td><td class="text-end tabular-nums">${Math.round((t.service_level || 0) * 100)}%</td><td class="text-end tabular-nums">${escapeHtml(t.average_unmet_demand)}</td><td class="text-end tabular-nums">${formatMoney((t.financial_exposure || {}).total_exposure_cost)}</td></tr>
+              <tr><td><strong>SupplySage</strong></td><td class="text-end tabular-nums">${Math.round((s.stockout_probability || 0) * 100)}%</td><td class="text-end tabular-nums">${Math.round((s.service_level || 0) * 100)}%</td><td class="text-end tabular-nums">${escapeHtml(s.average_unmet_demand)}</td><td class="text-end tabular-nums">${formatMoney((s.financial_exposure || {}).total_exposure_cost)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        ${renderSourceTag(data)}
+      `;
+    }
+
+    if (data.type === "financial_exposure") {
+      return `
+        <div class="fw-semibold small mb-1">Financial Exposure &middot; ${escapeHtml(data.scope)}</div>
+        <div class="small mb-2">${escapeHtml(data.explanation)}</div>
+        <div class="small text-secondary">
+          <strong>Acquisition Value:</strong> ${formatMoney(data.total_inventory_value)} &middot;
+          <strong>At Risk:</strong> ${formatMoney(data.inventory_value_at_risk)} &middot;
+          <strong>Excess:</strong> ${formatMoney(data.excess_inventory_value)} &middot;
+          <strong>Est. 30d Holding:</strong> ${formatMoney(data.estimated_holding_cost_per_30d)}
+        </div>
+        ${renderSourceTag(data)}
       `;
     }
 

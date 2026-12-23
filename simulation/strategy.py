@@ -2,11 +2,11 @@
 Fair Monte Carlo comparison between Traditional and SupplySage inventory strategies.
 
 Both strategies are evaluated on identical initial stock, identical sampled demand
-trajectories, and identical sampled supplier delivery delays.
+trajectories, and identical sampled supplier delivery delays (common random numbers).
 """
 import math
 from dataclasses import dataclass, field
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 
@@ -23,6 +23,14 @@ from simulation.monte_carlo import (
 from simulation.services import compute_replenishment_qty
 
 EXCESS_COVER_BENCHMARK_DAYS = 60
+ESTIMATED_ANNUAL_HOLDING_RATE = 0.20  # Documented assumption (20% annual carrying cost)
+
+
+def _safe_pct_change(new_val: float, baseline_val: float) -> Optional[float]:
+    """Compute percentage change relative to baseline; returns None if baseline is 0."""
+    if abs(baseline_val) < 1e-9:
+        return None
+    return round(((new_val - baseline_val) / abs(baseline_val)) * 100.0, 2)
 
 
 @dataclass
@@ -44,8 +52,11 @@ class StrategyOutcomeMetrics:
 
     policy: StrategyPolicyParams
     stockout_probability: float
+    service_level: float
     average_unmet_demand: float
+    average_inventory: float
     remaining_inventory: float
+    average_stockout_days: float
     replenishment_requirements: Dict[str, float]
     inventory_utilization: float
     excess_inventory: float
@@ -64,6 +75,7 @@ class StrategyComparisonResult:
     traditional: StrategyOutcomeMetrics
     supplysage: StrategyOutcomeMetrics
     comparison_deltas: Dict[str, Any]
+    explanation: Dict[str, Any]
     shared_conditions: List[str] = field(default_factory=list)
     disclaimer: str = MONTE_CARLO_DISCLAIMER
 
@@ -134,9 +146,12 @@ def _build_supplysage_policy(
 
     base_lead = float(product.supplier_lead_time_days)
     supplier = getattr(product, "supplier", None)
-    rel_score = float(supplier.reliability_score) if supplier and supplier.reliability_score is not None else 85.0
+    rel_score = (
+        float(supplier.reliability_score)
+        if supplier and supplier.reliability_score is not None
+        else 85.0
+    )
 
-    # Supplier risk adjustment: lower reliability increases effective planning lead time & z-score
     p_late = max(0.0, min(1.0, (100.0 - rel_score) / 100.0))
     expected_extra_delay = max(1.0, base_lead * 0.25) * p_late
     planning_lead = base_lead + expected_extra_delay + (1.0 if rel_score < 80.0 else 0.0)
@@ -178,12 +193,23 @@ def _summarize_strategy_trace(
     base_daily_mean: float,
     unit_price: float,
     iterations: int,
+    duration_days: int,
 ) -> StrategyOutcomeMetrics:
     stockout_prob = round(float(np.sum(trace.stockout_occurred)) / iterations, 4)
     avg_unmet = round(float(np.mean(trace.unmet_demand)), 2)
     avg_remaining = round(float(np.mean(trace.ending_stock)), 2)
+    avg_inventory = round(float(np.mean(trace.average_stock)), 2)
+    avg_stockout_days = round(float(np.mean(trace.stockout_days)), 2)
     avg_orders = round(float(np.mean(trace.orders_triggered)), 2)
     avg_units_ordered = round(float(np.mean(trace.units_ordered)), 2)
+
+    avg_consumed = float(np.mean(trace.consumed_inventory))
+    avg_total_demand = float(np.mean(trace.total_demand))
+    service_level = (
+        round(min(1.0, avg_consumed / avg_total_demand), 4)
+        if avg_total_demand > 0.0
+        else 1.0
+    )
 
     available_supply = float(initial_stock) + trace.units_received
     util_per_iter = np.where(
@@ -200,12 +226,19 @@ def _summarize_strategy_trace(
     unmet_cost = round(avg_unmet * unit_price, 2)
     ending_val = round(avg_remaining * unit_price, 2)
     excess_val = round(avg_excess * unit_price, 2)
+    estimated_holding_cost = round(
+        avg_inventory * unit_price * ESTIMATED_ANNUAL_HOLDING_RATE * (duration_days / 365.0),
+        2,
+    )
 
     return StrategyOutcomeMetrics(
         policy=policy,
         stockout_probability=stockout_prob,
+        service_level=service_level,
         average_unmet_demand=avg_unmet,
+        average_inventory=avg_inventory,
         remaining_inventory=avg_remaining,
+        average_stockout_days=avg_stockout_days,
         replenishment_requirements={
             "average_orders_triggered": avg_orders,
             "average_units_ordered": avg_units_ordered,
@@ -218,6 +251,7 @@ def _summarize_strategy_trace(
             "unmet_demand_acquisition_cost": unmet_cost,
             "ending_inventory_value": ending_val,
             "excess_inventory_value": excess_val,
+            "estimated_holding_cost": estimated_holding_cost,
             "total_exposure_cost": round(unmet_cost + excess_val, 2),
         },
     )
@@ -229,7 +263,7 @@ def compare_inventory_strategies(
 ) -> StrategyComparisonResult:
     """
     Compare Traditional vs SupplySage replenishment strategies under identical
-    Monte Carlo demand and supplier delay realizations.
+    Monte Carlo demand and supplier delay realizations (common random numbers).
     """
     seed_used = (
         sim_input.random_seed
@@ -276,6 +310,7 @@ def compare_inventory_strategies(
         base_daily_mean=demand_info.base_daily_mean,
         unit_price=unit_price,
         iterations=sim_input.iterations,
+        duration_days=sim_input.duration_days,
     )
     sage_metrics = _summarize_strategy_trace(
         policy=sage_policy,
@@ -284,19 +319,31 @@ def compare_inventory_strategies(
         base_daily_mean=demand_info.base_daily_mean,
         unit_price=unit_price,
         iterations=sim_input.iterations,
+        duration_days=sim_input.duration_days,
     )
 
     stockout_delta = round(
         sage_metrics.stockout_probability - trad_metrics.stockout_probability, 4
     )
+    service_level_delta = round(
+        sage_metrics.service_level - trad_metrics.service_level, 4
+    )
     unmet_delta = round(
         sage_metrics.average_unmet_demand - trad_metrics.average_unmet_demand, 2
+    )
+    avg_inv_delta = round(
+        sage_metrics.average_inventory - trad_metrics.average_inventory, 2
     )
     remaining_delta = round(
         sage_metrics.remaining_inventory - trad_metrics.remaining_inventory, 2
     )
     excess_delta = round(
         sage_metrics.excess_inventory - trad_metrics.excess_inventory, 2
+    )
+    holding_delta = round(
+        sage_metrics.financial_exposure["estimated_holding_cost"]
+        - trad_metrics.financial_exposure["estimated_holding_cost"],
+        2,
     )
     exposure_delta = round(
         sage_metrics.financial_exposure["total_exposure_cost"]
@@ -310,15 +357,59 @@ def compare_inventory_strategies(
             f"{abs(stockout_delta) * 100:.2f} percentage points and reduced average unmet "
             f"demand by {abs(unmet_delta):.2f} units."
         )
-    elif stockout_delta > 0:
+        better_strategy = "SupplySage"
+    elif stockout_delta > 0 or unmet_delta > 0:
         outcome_note = (
-            f"Under this simulation, Traditional had lower stockout probability by "
-            f"{stockout_delta * 100:.2f} percentage points."
+            "Under this simulation, Traditional had lower stockout risk or unmet demand."
         )
+        better_strategy = "Traditional"
+    elif exposure_delta < 0:
+        outcome_note = (
+            f"Both strategies had equal stockout risk; SupplySage reduced estimated exposure by "
+            f"${abs(exposure_delta):,.2f}."
+        )
+        better_strategy = "SupplySage"
+    elif exposure_delta > 0:
+        outcome_note = (
+            f"Both strategies had equal stockout risk; Traditional had lower estimated exposure by "
+            f"${abs(exposure_delta):,.2f}."
+        )
+        better_strategy = "Traditional"
     else:
         outcome_note = (
-            "Both strategies achieved identical stockout probability under the simulated conditions."
+            "Both strategies produced identical outcomes under the simulated conditions."
         )
+        better_strategy = "Tie"
+
+    trade_offs: List[str] = []
+    if avg_inv_delta > 0:
+        trade_offs.append(
+            f"SupplySage carries {avg_inv_delta:.1f} more units on average "
+            f"(estimated holding cost difference: ${holding_delta:+,.2f} over {sim_input.duration_days}d at 20%/yr)."
+        )
+    elif avg_inv_delta < 0:
+        trade_offs.append(
+            f"SupplySage carries {abs(avg_inv_delta):.1f} fewer units on average."
+        )
+    if unmet_delta < 0:
+        trade_offs.append(
+            f"SupplySage avoids {abs(unmet_delta):.1f} units of unmet demand on average."
+        )
+    elif unmet_delta > 0:
+        trade_offs.append(
+            f"Traditional avoids {unmet_delta:.1f} units of unmet demand on average."
+        )
+    if not trade_offs:
+        trade_offs.append("No material inventory or service-level trade-off observed in this run.")
+
+    confidence_note = (
+        f"Computed across {sim_input.iterations} paired common-random-number iterations (seed={seed_used}). "
+        + (
+            "Relies on fallback demand or reliability assumptions; collect more historical observations to improve confidence."
+            if (demand_info.is_fallback or delay_info.is_fallback)
+            else "Demand variability is empirically derived from historical records."
+        )
+    )
 
     return StrategyComparisonResult(
         product_id=product.id,
@@ -330,17 +421,45 @@ def compare_inventory_strategies(
         supplysage=sage_metrics,
         comparison_deltas={
             "stockout_probability_delta": stockout_delta,
+            "stockout_probability_pct_change": _safe_pct_change(
+                sage_metrics.stockout_probability, trad_metrics.stockout_probability
+            ),
+            "service_level_delta": service_level_delta,
             "average_unmet_demand_delta": unmet_delta,
+            "unmet_demand_pct_change": _safe_pct_change(
+                sage_metrics.average_unmet_demand, trad_metrics.average_unmet_demand
+            ),
+            "average_inventory_delta": avg_inv_delta,
+            "average_inventory_pct_change": _safe_pct_change(
+                sage_metrics.average_inventory, trad_metrics.average_inventory
+            ),
             "remaining_inventory_delta": remaining_delta,
             "excess_inventory_delta": excess_delta,
+            "estimated_holding_cost_delta": holding_delta,
             "total_exposure_cost_delta": exposure_delta,
+            "total_exposure_pct_change": _safe_pct_change(
+                sage_metrics.financial_exposure["total_exposure_cost"],
+                trad_metrics.financial_exposure["total_exposure_cost"],
+            ),
             "summary": outcome_note,
+        },
+        explanation={
+            "why_they_differ": (
+                f"Traditional orders at a static {trad_policy.reorder_point:.0f}-unit reorder point using "
+                f"{trad_policy.demand_signal_source}. SupplySage sets a dynamic {sage_policy.reorder_point:.0f}-unit "
+                f"reorder point incorporating {sage_policy.demand_signal_source}, demand variance safety stock "
+                f"({sage_policy.safety_stock_buffer:.1f} units), and supplier delivery reliability."
+            ),
+            "better_strategy_for_scenario": better_strategy,
+            "trade_offs": trade_offs,
+            "confidence_note": confidence_note,
         },
         shared_conditions=[
             f"Identical initial stock: {product.current_stock} units.",
             f"Identical {sim_input.iterations} x {sim_input.duration_days}-day sampled demand matrix (seed={seed_used}).",
             f"Identical supplier lead-time realizations (+{sim_input.supplier_delay_days}d shock; {delay_info.late_delivery_probability * 100:.1f}% late risk).",
             f"Excess inventory benchmark: ending stock exceeding {EXCESS_COVER_BENCHMARK_DAYS} days of base demand ({EXCESS_COVER_BENCHMARK_DAYS * demand_info.base_daily_mean:.1f} units).",
+            "Holding-cost estimate uses a documented 20% annual carrying-cost assumption on average inventory.",
             "Inventory utilization = fulfilled demand / (initial stock + replenished units received).",
         ],
     )
