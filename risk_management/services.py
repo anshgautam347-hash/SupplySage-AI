@@ -623,7 +623,7 @@ def generate_enhanced_recommendations(
 
 def build_risk_overview_chart(counts: Dict[str, int]) -> str:
     """Create a compact Plotly bar chart for risk distribution."""
-    labels = ["High Risk", "Medium Risk", "Low Risk"]
+    labels = ["High<br>Risk", "Medium<br>Risk", "Low<br>Risk"]
     values = [counts.get("High", 0), counts.get("Medium", 0), counts.get("Low", 0)]
     colors = ["#dc2626", "#d97706", "#059669"]
 

@@ -1,0 +1,507 @@
+/* SupplySage AI — visual theme layer (loads after app.css).
+   Only styling changes. No markup or logic is altered. */
+
+@keyframes ss-aurora {
+  0%   { transform: translate3d(-4%, -2%, 0) rotate(0deg) scale(1); }
+  50%  { transform: translate3d(3%, 4%, 0) rotate(8deg) scale(1.08); }
+  100% { transform: translate3d(-4%, -2%, 0) rotate(0deg) scale(1); }
+}
+@keyframes ss-rise {
+  from { opacity: 0; transform: translateY(18px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes ss-shine {
+  0%   { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes ss-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(14, 165, 164, 0.45); }
+  70%      { box-shadow: 0 0 0 10px rgba(14, 165, 164, 0); }
+}
+
+/* ---------- Background: animated aurora + 3D canvas ---------- */
+html, body {
+  min-height: 100%;
+}
+body {
+  background: #eef2ff;
+  position: relative;
+  overflow-x: hidden;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: -20%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 40% at 20% 20%, rgba(14, 165, 164, 0.35), transparent 60%),
+    radial-gradient(40% 40% at 80% 25%, rgba(99, 102, 241, 0.38), transparent 60%),
+    radial-gradient(45% 45% at 60% 85%, rgba(236, 72, 153, 0.28), transparent 60%),
+    radial-gradient(35% 35% at 10% 90%, rgba(250, 204, 21, 0.22), transparent 60%);
+  filter: blur(40px);
+  animation: ss-aurora 18s ease-in-out infinite;
+}
+#bg-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+.app-shell {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+
+/* ---------- Sidebar: deep gradient with glowing edge ---------- */
+.app-sidebar {
+  background: linear-gradient(180deg, #0b1f3a 0%, #1e1b4b 60%, #3b0764 100%) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 8px 0 30px rgba(30, 27, 75, 0.35);
+}
+.sidebar-brand-title {
+  background: linear-gradient(90deg, #5eead4, #a5b4fc, #f9a8d4);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  background-size: 200% auto;
+  animation: ss-shine 6s linear infinite;
+}
+.sidebar-brand-badge {
+  background: linear-gradient(135deg, #14b8a6, #6366f1) !important;
+  box-shadow: 0 0 18px rgba(99, 102, 241, 0.6);
+  animation: ss-pulse 2.4s ease-out infinite;
+}
+.sidebar-nav .nav-link {
+  transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+.sidebar-nav .nav-link:hover {
+  transform: translateX(4px);
+  background: rgba(255, 255, 255, 0.08);
+}
+.sidebar-nav .nav-link.active {
+  background: linear-gradient(90deg, rgba(20, 184, 166, 0.9), rgba(99, 102, 241, 0.9)) !important;
+  border-left: none !important;
+  box-shadow: 0 6px 20px rgba(20, 184, 166, 0.35);
+}
+
+.sidebar-brand-logo {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 10px rgba(99, 102, 241, 0.55));
+  animation: ss-float 4s ease-in-out infinite;
+}
+@keyframes ss-float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-3px); }
+}
+
+/* ---------- Glass top bar ---------- */
+.app-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: rgba(255, 255, 255, 0.55) !important;
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.6) !important;
+  box-shadow: 0 6px 24px rgba(30, 41, 99, 0.08);
+}
+.app-topbar h1 {
+  background: linear-gradient(90deg, #0f2c59, #6366f1, #0ea5a4);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ---------- Glass cards (charts sit inside these) ---------- */
+.surface-card,
+.kpi-card {
+  background: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.75) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 14px 34px rgba(30, 41, 99, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transform-style: preserve-3d;
+  transition: transform 0.25s ease, box-shadow 0.3s ease;
+  will-change: transform;
+  animation: ss-rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.surface-card:hover,
+.kpi-card:hover {
+  box-shadow: 0 22px 50px rgba(99, 102, 241, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.kpi-card {
+  position: relative;
+  overflow: hidden;
+}
+.kpi-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%);
+  transform: translateX(-100%);
+  transition: transform 0.8s ease;
+  pointer-events: none;
+}
+.kpi-card:hover::after {
+  transform: translateX(100%);
+}
+.kpi-label {
+  color: #6366f1;
+}
+.kpi-value {
+  background: linear-gradient(90deg, #0f2c59, #6366f1, #0ea5a4);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.kpi-value.text-warning {
+  background: linear-gradient(90deg, #f59e0b, #f97316);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.kpi-value.text-danger {
+  background: linear-gradient(90deg, #ef4444, #ec4899);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* ---------- Buttons ---------- */
+.btn-navy {
+  background: linear-gradient(135deg, #0f2c59, #6366f1) !important;
+  border: none !important;
+  box-shadow: 0 8px 20px rgba(99, 102, 241, 0.35);
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+.btn-navy:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(99, 102, 241, 0.5);
+}
+.btn-outline-primary {
+  border-color: #6366f1;
+  color: #4f46e5;
+  transition: transform 0.15s ease, background 0.2s ease;
+}
+.btn-outline-primary:hover {
+  background: linear-gradient(135deg, #6366f1, #0ea5a4);
+  border-color: transparent;
+  color: #fff;
+  transform: translateY(-2px);
+}
+
+/* ---------- Tables ---------- */
+.table {
+  --bs-table-bg: transparent;
+}
+.table thead th {
+  background: linear-gradient(90deg, rgba(99, 102, 241, 0.12), rgba(14, 165, 164, 0.12)) !important;
+  color: #3730a3 !important;
+}
+.table-hover > tbody > tr:hover > * {
+  background-color: rgba(99, 102, 241, 0.08);
+  transition: background-color 0.2s ease;
+}
+
+/* ---------- Badges, pills, banners ---------- */
+.demo-pill {
+  background: linear-gradient(90deg, #ccfbf1, #e0e7ff);
+  color: #4338ca;
+}
+.advisory-banner {
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-left: 4px solid transparent;
+  border-image: linear-gradient(180deg, #14b8a6, #6366f1) 1;
+  box-shadow: 0 8px 22px rgba(30, 41, 99, 0.08);
+}
+
+/* ---------- Form fields ---------- */
+.form-control,
+.form-select {
+  background-color: rgba(255, 255, 255, 0.9);
+  border-color: rgba(99, 102, 241, 0.25);
+  border-radius: 10px;
+}
+.form-control:focus,
+.form-select:focus {
+  border-color: #6366f1;
+  box-shadow: 0 0 0 0.2rem rgba(99, 102, 241, 0.2);
+}
+
+/* ---------- Scrollbars ---------- */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #14b8a6, #6366f1);
+  border-radius: 10px;
+}
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- Respect reduced-motion preferences ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- Dashboard: stacked sections + compact recommendation cards ---------- */
+.ss-stack > [class*="col-"] {
+  flex: 0 0 100%;
+  max-width: 100%;
+}
+.ss-rec-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.6rem;
+}
+@media (min-width: 1400px) {
+  .ss-rec-list {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.ss-rec-list .list-group-item {
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(99, 102, 241, 0.14) !important;
+  border-radius: 12px;
+  padding: 0.7rem 0.9rem !important;
+  box-shadow: 0 4px 12px rgba(30, 41, 99, 0.06);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.ss-rec-list .list-group-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(99, 102, 241, 0.16);
+}
+.ss-rec-list .fw-semibold.small {
+  font-size: 0.84rem;
+  line-height: 1.3;
+  color: #0f2c59;
+}
+.ss-rec-list .small {
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.ss-rec-list .badge {
+  font-size: 0.68rem;
+  padding: 0.3em 0.55em;
+  flex-shrink: 0;
+}
+
+/* ---------- Theme toggle button ---------- */
+.theme-toggle {
+  width: 38px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font-size: 1rem;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.theme-toggle:hover {
+  transform: rotate(-12deg) scale(1.06);
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.3);
+}
+
+/* ---------- Dark theme ---------- */
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+html[data-theme="dark"] body {
+  background: #060a18;
+  color: #e2e8f0;
+}
+html[data-theme="dark"] body::before {
+  background:
+    radial-gradient(40% 40% at 20% 20%, rgba(20, 184, 166, 0.28), transparent 60%),
+    radial-gradient(40% 40% at 80% 25%, rgba(129, 140, 248, 0.32), transparent 60%),
+    radial-gradient(45% 45% at 60% 85%, rgba(236, 72, 153, 0.22), transparent 60%),
+    radial-gradient(35% 35% at 10% 90%, rgba(250, 204, 21, 0.12), transparent 60%);
+}
+html[data-theme="dark"] .app-topbar {
+  background: rgba(15, 23, 42, 0.6) !important;
+  border-bottom-color: rgba(148, 163, 184, 0.15) !important;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+html[data-theme="dark"] .app-topbar h1 {
+  background: linear-gradient(90deg, #e0e7ff, #a5b4fc, #5eead4);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+html[data-theme="dark"] .surface-card,
+html[data-theme="dark"] .kpi-card {
+  background: rgba(15, 23, 42, 0.62) !important;
+  border-color: rgba(148, 163, 184, 0.16) !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+html[data-theme="dark"] .surface-card:hover,
+html[data-theme="dark"] .kpi-card:hover {
+  box-shadow: 0 22px 50px rgba(99, 102, 241, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+html[data-theme="dark"] .kpi-card::after {
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.12) 50%, transparent 70%);
+}
+html[data-theme="dark"] .kpi-label {
+  color: #a5b4fc;
+}
+html[data-theme="dark"] .kpi-value {
+  background: linear-gradient(90deg, #f8fafc, #a5b4fc, #5eead4);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+html[data-theme="dark"] .kpi-value.text-warning {
+  background: linear-gradient(90deg, #fbbf24, #f97316);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+html[data-theme="dark"] .kpi-value.text-danger {
+  background: linear-gradient(90deg, #f87171, #f472b6);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+html[data-theme="dark"] .text-dark {
+  color: #e2e8f0 !important;
+}
+html[data-theme="dark"] .table {
+  color: #e2e8f0;
+}
+html[data-theme="dark"] .table thead th {
+  background: rgba(99, 102, 241, 0.2) !important;
+  color: #c7d2fe !important;
+}
+html[data-theme="dark"] .table-hover > tbody > tr:hover > * {
+  background-color: rgba(99, 102, 241, 0.16);
+}
+html[data-theme="dark"] .demo-pill {
+  background: rgba(20, 184, 166, 0.2);
+  color: #5eead4;
+}
+html[data-theme="dark"] .advisory-banner {
+  background: rgba(15, 23, 42, 0.6);
+  border-color: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+}
+html[data-theme="dark"] .form-control,
+html[data-theme="dark"] .form-select {
+  background-color: rgba(15, 23, 42, 0.85);
+  border-color: rgba(148, 163, 184, 0.25);
+  color: #e2e8f0;
+}
+html[data-theme="dark"] .btn-outline-primary {
+  color: #a5b4fc;
+  border-color: #818cf8;
+}
+html[data-theme="dark"] .btn-outline-secondary {
+  color: #cbd5e1;
+  border-color: rgba(148, 163, 184, 0.4);
+}
+html[data-theme="dark"] .ss-rec-list .list-group-item {
+  background: rgba(15, 23, 42, 0.55);
+  border-color: rgba(148, 163, 184, 0.14) !important;
+  box-shadow: none;
+}
+html[data-theme="dark"] .ss-rec-list .fw-semibold.small {
+  color: #e2e8f0;
+}
+
+/* Plotly charts: transparent backgrounds and light text inside the dark cards */
+html[data-theme="dark"] .js-plotly-plot .plot-container,
+html[data-theme="dark"] .js-plotly-plot .svg-container {
+  background: transparent !important;
+}
+html[data-theme="dark"] .main-svg > rect.bg {
+  fill: transparent !important;
+}
+html[data-theme="dark"] .main-svg text {
+  fill: #cbd5e1 !important;
+}
+html[data-theme="dark"] .main-svg .gridlayer path {
+  stroke: rgba(148, 163, 184, 0.18) !important;
+}
+html[data-theme="dark"] .main-svg .zerolinelayer path {
+  stroke: rgba(148, 163, 184, 0.35) !important;
+}
+html[data-theme="dark"] .main-svg .bars .point path {
+  fill: #818cf8 !important;
+}
+
+/* ---------- Mobile layout (phones and small tablets) ---------- */
+@media (max-width: 767.98px) {
+  .app-content {
+    padding: 0.75rem;
+  }
+  .app-topbar {
+    padding: 0.6rem 0.75rem;
+    gap: 0.5rem;
+  }
+  .app-topbar h1 {
+    font-size: 1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 52vw;
+  }
+  .app-topbar .btn-sm,
+  .theme-toggle {
+    padding: 0.35rem 0.6rem;
+    min-height: 36px;
+  }
+  .theme-toggle {
+    width: 40px;
+  }
+  .surface-card {
+    padding: 0.75rem !important;
+    border-radius: 14px !important;
+  }
+  .surface-card h2 {
+    font-size: 0.95rem;
+  }
+  .kpi-card {
+    padding: 0.8rem 0.9rem;
+    border-radius: 14px !important;
+  }
+  .kpi-label {
+    font-size: 0.68rem;
+  }
+  .kpi-value {
+    font-size: 1.3rem;
+  }
+  .kpi-sub {
+    font-size: 0.7rem;
+  }
+  .table {
+    font-size: 0.8rem;
+  }
+  .table td,
+  .table th {
+    padding: 0.5rem 0.45rem;
+  }
+  .btn {
+    min-height: 40px;
+  }
+  .btn-sm {
+    min-height: 36px;
+  }
+  .offcanvas .nav-link,
+  .sidebar-nav .nav-link {
+    padding: 0.85rem 0.9rem;
+  }
+  .advisory-banner {
+    font-size: 0.8rem;
+  }
+  .ss-rec-list .list-group-item {
+    padding: 0.6rem 0.7rem !important;
+  }
+}
+

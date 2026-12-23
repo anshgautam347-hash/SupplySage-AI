@@ -18,6 +18,15 @@ from risk_management.services import (
 from suppliers.models import Supplier
 
 
+def _two_line_label(text: str) -> str:
+    """Split a long category name onto two short lines so axis labels never overlap."""
+    words = str(text).split()
+    if len(words) <= 1:
+        return str(text)
+    half = (len(words) + 1) // 2
+    return " ".join(words[:half]) + "<br>" + " ".join(words[half:])
+
+
 def build_inventory_distribution_chart() -> Optional[str]:
     """Build a compact Plotly bar chart of inventory units and value by category."""
     rows = list(
@@ -43,7 +52,7 @@ def build_inventory_distribution_chart() -> Optional[str]:
     fig = go.Figure(
         data=[
             go.Bar(
-                x=categories,
+                x=[_two_line_label(c) for c in categories],
                 y=units,
                 marker_color="#1d4ed8",
                 text=[f"{u:,}" for u in units],
@@ -64,7 +73,8 @@ def build_inventory_distribution_chart() -> Optional[str]:
         paper_bgcolor="rgba(0,0,0,0)",
     )
     fig.update_yaxes(rangemode="tozero", gridcolor="#f1f5f9")
-    fig.update_xaxes(tickangle=-18 if len(categories) > 4 else 0)
+    fig.update_xaxes(tickangle=0, tickfont={"size": 11}, automargin=True)
+    fig.update_layout(bargap=0.35)
     return plotly_plot(
         fig,
         output_type="div",

@@ -1,5 +1,14 @@
 {% extends "base.html" %}
 {% load humanize %}
+{% block extra_head %}
+<style>
+.kpi-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:6px}
+.kpi-head .kpi-label{margin-bottom:0}
+.kpi-icon{width:32px;height:32px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#dbeafe,#f0f7ff);color:#0f2c59;font-size:16px;flex-shrink:0;box-shadow:inset 0 0 0 1px rgba(15,44,89,.08)}
+.kpi-card{transition:transform .2s ease,box-shadow .2s ease}
+.kpi-card:hover{transform:translateY(-2px);box-shadow:0 12px 26px -14px rgba(15,44,89,.45)}
+</style>
+{% endblock %}
 {% block title %}Dashboard{% endblock %}
 {% block page_title %}Executive Dashboard{% endblock %}
 {% block page_subtitle %}Live inventory posture, demand trends, prioritized risk alerts, and operational activity{% endblock %}
@@ -31,42 +40,42 @@
 <div class="row g-2 mb-3">
   <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card">
-      <div class="kpi-label">Total Products</div>
+      <div class="kpi-head"><span class="kpi-label">Total Products</span><span class="kpi-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></span></div>
       <div class="kpi-value">{{ kpis.total_products|intcomma }}</div>
       <div class="kpi-meta">Tracked SKUs</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card">
-      <div class="kpi-label">Total Units</div>
+      <div class="kpi-head"><span class="kpi-label">Total Units</span><span class="kpi-icon" aria-hidden="true"><i class="bi bi-stack"></i></span></div>
       <div class="kpi-value">{{ kpis.total_units|intcomma }}</div>
       <div class="kpi-meta">On-hand stock</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card">
-      <div class="kpi-label">Low-Stock SKUs</div>
+      <div class="kpi-head"><span class="kpi-label">Low-Stock SKUs</span><span class="kpi-icon" aria-hidden="true"><i class="bi bi-exclamation-triangle"></i></span></div>
       <div class="kpi-value {% if kpis.low_stock_products > 0 %}text-warning{% endif %}">{{ kpis.low_stock_products|intcomma }}</div>
       <div class="kpi-meta">At or below reorder</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card">
-      <div class="kpi-label">High-Risk SKUs</div>
+      <div class="kpi-head"><span class="kpi-label">High-Risk SKUs</span><span class="kpi-icon" aria-hidden="true"><i class="bi bi-shield-exclamation"></i></span></div>
       <div class="kpi-value {% if kpis.high_risk_products > 0 %}text-danger{% endif %}">{{ kpis.high_risk_products|intcomma }}</div>
       <div class="kpi-meta">Heuristic priority</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card">
-      <div class="kpi-label">Total Suppliers</div>
+      <div class="kpi-head"><span class="kpi-label">Total Suppliers</span><span class="kpi-icon" aria-hidden="true"><i class="bi bi-truck"></i></span></div>
       <div class="kpi-value">{{ kpis.total_suppliers|intcomma }}</div>
       <div class="kpi-meta">Active vendors</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card">
-      <div class="kpi-label">Est. Stock Value</div>
+      <div class="kpi-head"><span class="kpi-label">Est. Stock Value</span><span class="kpi-icon" aria-hidden="true"><i class="bi bi-cash-coin"></i></span></div>
       <div class="kpi-value">${{ kpis.estimated_inventory_value|floatformat:0|intcomma }}</div>
       <div class="kpi-meta">Acquisition cost</div>
     </div>
