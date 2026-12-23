@@ -67,7 +67,7 @@ class ScenarioSimulationTests(TestCase):
         )
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Power Module")
-        self.assertContains(resp, "Visible Simulation Assumptions")
+        self.assertContains(resp, "Simulation Assumptions")
 
 
 class MonteCarloSimulationTests(TestCase):

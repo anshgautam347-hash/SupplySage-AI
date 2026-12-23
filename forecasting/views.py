@@ -5,6 +5,7 @@ from django.views.decorators.http import require_POST
 
 from inventory.models import InventoryActivity, Product
 
+from .evaluation import evaluate_product_forecasts
 from .forms import DemandRecordForm
 from .models import DemandRecord
 from .services import (
@@ -19,8 +20,10 @@ def forecast_overview(request):
     products = Product.objects.select_related("supplier").order_by("name")
     selected_product = None
     forecast = None
+    evaluation = None
     chart_div = None
     recent_records = []
+    forecast_rows = []
 
     product_id = request.GET.get("product")
     model_mode = request.GET.get("model", "auto")
@@ -42,8 +45,17 @@ def forecast_overview(request):
             window_days=7,
             prefer_ml=prefer_ml,
         )
+        evaluation = evaluate_product_forecasts(selected_product)
         chart_div = build_forecast_plotly_chart(forecast)
-        recent_records = DemandRecord.objects.filter(product=selected_product).order_by("-date")[:15]
+        recent_records = DemandRecord.objects.filter(product=selected_product).order_by("-date")[:10]
+        if forecast.has_sufficient_data:
+            forecast_rows = list(
+                zip(
+                    forecast.forecast_dates,
+                    forecast.forecast_values,
+                    forecast.baseline_forecast_values,
+                )
+            )
 
     demand_form = DemandRecordForm(
         initial={"product": selected_product.pk if selected_product else None}
@@ -56,6 +68,8 @@ def forecast_overview(request):
             "products": products,
             "selected_product": selected_product,
             "forecast": forecast,
+            "forecast_rows": forecast_rows,
+            "evaluation": evaluation,
             "chart_div": chart_div,
             "recent_records": recent_records,
             "model_mode": model_mode,

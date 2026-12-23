@@ -1,27 +1,39 @@
 {% extends "base.html" %}
 {% block title %}Delete {{ supplier.name }}{% endblock %}
-{% block page_title %}Confirm Supplier Deletion{% endblock %}
+{% block breadcrumbs %}
+  <div class="app-breadcrumb">
+    <a href="{% url 'suppliers:list' %}">Suppliers</a>
+    <span>/</span>
+    <a href="{% url 'suppliers:detail' supplier.pk %}">{{ supplier.name }}</a>
+    <span>/</span>
+    <span>Delete</span>
+  </div>
+{% endblock %}
+{% block page_title %}Confirm Deletion{% endblock %}
 {% block page_subtitle %}Verify no active inventory items depend on this supplier{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center mt-3">
-  <div class="col-md-6">
-    <div class="surface-card p-4">
-      <h2 class="h5 fw-bold text-danger mb-2">Delete {{ supplier.name }}?</h2>
-      {% if linked_products %}
-        <div class="alert alert-warning small">
-          This supplier currently has <strong>{{ linked_products|length }}</strong> linked product(s).
-          You must reassign or remove those products before deleting this supplier.
+<div class="row justify-content-center mt-2">
+  <div class="col-md-6 col-lg-5">
+    <div class="panel">
+      <div class="panel-body p-4">
+        <div class="d-flex align-items-center gap-2 text-danger mb-2">
+          <i class="bi bi-exclamation-triangle fs-5"></i>
+          <h2 class="h6 fw-bold mb-0">Delete {{ supplier.name }}?</h2>
         </div>
-      {% else %}
-        <p class="text-muted">Are you sure you want to permanently remove <strong>{{ supplier.name }}</strong>?</p>
-      {% endif %}
-
-      <form method="post" class="d-flex justify-content-end gap-2 mt-4">
-        {% csrf_token %}
-        <a href="{% url 'suppliers:detail' supplier.pk %}" class="btn btn-outline-secondary">Cancel</a>
-        <button type="submit" class="btn btn-danger" {% if linked_products %}disabled{% endif %}>Confirm Delete</button>
-      </form>
+        {% if linked_products %}
+          <div class="alert alert-warning py-2 small mb-3">
+            This supplier has <strong>{{ linked_products|length }}</strong> linked product(s). Reassign or delete them before removing this supplier.
+          </div>
+        {% else %}
+          <p class="small text-secondary mb-3">Are you sure you want to permanently remove <strong>{{ supplier.name }}</strong>?</p>
+        {% endif %}
+        <form method="post" class="d-flex justify-content-end gap-2">
+          {% csrf_token %}
+          <a href="{% url 'suppliers:detail' supplier.pk %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+          <button type="submit" class="btn btn-danger btn-sm" {% if linked_products %}disabled{% endif %}>Confirm Delete</button>
+        </form>
+      </div>
     </div>
   </div>
 </div>

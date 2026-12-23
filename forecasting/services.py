@@ -181,9 +181,9 @@ def build_forecast_plotly_chart(result: ForecastResult) -> Optional[str]:
             x=[d.isoformat() for d in result.historical_dates],
             y=result.historical_values,
             mode="lines+markers",
-            name="Historical Demand (Actual)",
-            line={"color": "#0f2c59", "width": 2.5},
-            marker={"size": 6, "color": "#0f2c59"},
+            name="Historical (Actual)",
+            line={"color": "#0f172a", "width": 2},
+            marker={"size": 4, "color": "#0f172a"},
         )
     )
 
@@ -199,9 +199,9 @@ def build_forecast_plotly_chart(result: ForecastResult) -> Optional[str]:
                 x=bridge_x,
                 y=bridge_y,
                 mode="lines+markers",
-                name="Predicted Demand (Estimated)",
-                line={"color": "#0ea5a4", "width": 2.5, "dash": "dash"},
-                marker={"size": 7, "symbol": "diamond", "color": "#0ea5a4"},
+                name="Predicted (Estimated)",
+                line={"color": "#1d4ed8", "width": 2.2, "dash": "dash"},
+                marker={"size": 6, "symbol": "diamond", "color": "#1d4ed8"},
             )
         )
 
@@ -211,32 +211,40 @@ def build_forecast_plotly_chart(result: ForecastResult) -> Optional[str]:
                     x=[d.isoformat() for d in result.forecast_dates],
                     y=result.baseline_forecast_values,
                     mode="lines",
-                    name="7-Day Moving-Average Baseline",
-                    line={"color": "#94a3b8", "width": 2, "dash": "dot"},
+                    name="7d Moving Avg Baseline",
+                    line={"color": "#94a3b8", "width": 1.8, "dash": "dot"},
                 )
             )
 
         split_date = result.historical_dates[-1].isoformat()
         fig.add_vline(
             x=split_date,
-            line_width=1.5,
+            line_width=1.2,
             line_dash="dot",
             line_color="#64748b",
         )
 
     fig.update_layout(
-        title=f"Demand History & {len(result.forecast_dates)}-Day Forecast — {result.product_name}",
-        xaxis_title="Date",
+        xaxis_title=None,
         yaxis_title="Units Demanded",
         template="plotly_white",
+        font={"family": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", "size": 11, "color": "#475569"},
         hovermode="x unified",
-        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
-        margin={"l": 45, "r": 25, "t": 70, "b": 45},
-        height=390,
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0},
+        margin={"l": 44, "r": 16, "t": 36, "b": 38},
+        height=315,
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
     )
-    fig.update_yaxes(rangemode="tozero")
+    fig.update_yaxes(rangemode="tozero", gridcolor="#f1f5f9")
+    fig.update_xaxes(gridcolor="#f8fafc")
 
-    return plotly_plot(fig, output_type="div", include_plotlyjs=False)
+    return plotly_plot(
+        fig,
+        output_type="div",
+        include_plotlyjs=False,
+        config={"displayModeBar": False, "responsive": True},
+    )
 
 
 def load_sample_demand_for_product(product: Product, days: int = 30, seed: Optional[int] = None) -> int:

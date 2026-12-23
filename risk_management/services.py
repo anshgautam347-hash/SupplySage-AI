@@ -558,10 +558,10 @@ def generate_enhanced_recommendations(
 
 
 def build_risk_overview_chart(counts: Dict[str, int]) -> str:
-    """Create a Plotly horizontal/vertical bar chart for risk distribution."""
+    """Create a compact Plotly bar chart for risk distribution."""
     labels = ["High Risk", "Medium Risk", "Low Risk"]
     values = [counts.get("High", 0), counts.get("Medium", 0), counts.get("Low", 0)]
-    colors = ["#dc2626", "#f59e0b", "#16a34a"]
+    colors = ["#dc2626", "#d97706", "#059669"]
 
     fig = go.Figure(
         data=[
@@ -570,16 +570,24 @@ def build_risk_overview_chart(counts: Dict[str, int]) -> str:
                 y=values,
                 marker_color=colors,
                 text=values,
-                textposition="auto",
+                textposition="outside",
+                hovertemplate="<b>%{x}</b><br>%{y} SKU(s)<extra></extra>",
             )
         ]
     )
     fig.update_layout(
-        title="Inventory Risk Classification Overview",
-        yaxis_title="Number of Products",
+        yaxis_title="Products",
         template="plotly_white",
-        margin={"l": 40, "r": 20, "t": 55, "b": 40},
-        height=320,
+        font={"family": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", "size": 11, "color": "#475569"},
+        margin={"l": 38, "r": 12, "t": 18, "b": 34},
+        height=245,
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
     )
-    fig.update_yaxes(dtick=1, rangemode="tozero")
-    return plotly_plot(fig, output_type="div", include_plotlyjs=False)
+    fig.update_yaxes(dtick=1, rangemode="tozero", gridcolor="#f1f5f9")
+    return plotly_plot(
+        fig,
+        output_type="div",
+        include_plotlyjs=False,
+        config={"displayModeBar": False, "responsive": True},
+    )

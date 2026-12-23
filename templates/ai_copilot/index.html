@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}AI Copilot{% endblock %}
+{% block page_title %}AI Copilot{% endblock %}
+{% block page_subtitle %}Natural-language interface for risk explanation and deterministic disruption simulation{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="panel chat-shell">
+      <div class="panel-header">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-chat-square-text text-primary"></i>
+          <h2 class="panel-title">SupplySage Assistant</h2>
+        </div>
+        <div>
+          {% if gemini_configured %}
+            <span class="status-badge status-success">Gemini Configured</span>
+          {% else %}
+            <span class="status-badge status-warning">API Key Required</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="chat-messages" id="copilotMessages" aria-live="polite">
+        <div class="chat-msg chat-msg-assistant">
+          <div class="fw-semibold small mb-1">SupplySage AI Copilot</div>
+          <div class="small text-secondary">
+            Ask me to <strong>explain inventory risk</strong> for a product or <strong>simulate a disruption scenario</strong> (demand change %, supplier delay days, and duration). All numbers are computed by the existing Django backend services.
+          </div>
+        </div>
+        {% if not user.is_authenticated %}
+          <div class="notice-bar small">
+            <i class="bi bi-lock me-1"></i>
+            <a href="{% url 'login' %}?next={% url 'ai_copilot:index' %}">Sign in</a> to submit questions to the AI Copilot endpoint.
+          </div>
+        {% endif %}
+        {% if not gemini_configured %}
+          <div class="notice-bar small">
+            <i class="bi bi-exclamation-triangle me-1 text-warning"></i>
+            <code>GEMINI_API_KEY</code> and <code>GEMINI_MODEL</code> are not set in your environment. Configure them in <code>.env</code> to enable live Gemini responses.
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="chat-composer">
+        <form id="copilotForm" class="d-flex gap-2" data-endpoint="{% url 'ai_copilot:ask' %}">
+          {% csrf_token %}
+          <input
+            type="text"
+            id="copilotInput"
+            class="form-control form-control-sm"
+            placeholder="e.g., Simulate a 30% demand increase and 7 day delay for ELEC-101 over 30 days"
+            autocomplete="off"
+            {% if not user.is_authenticated %}disabled{% endif %}
+          >
+          <button
+            type="submit"
+            id="copilotSendBtn"
+            class="btn btn-primary-ss btn-sm text-nowrap px-3"
+            {% if not user.is_authenticated %}disabled{% endif %}
+          >
+            <i class="bi bi-send me-1"></i>Ask
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="panel mb-3">
+      <div class="panel-header">
+        <h2 class="panel-title">Supported Capabilities</h2>
+      </div>
+      <div class="panel-body small text-secondary">
+        <div class="mb-2">
+          <div class="fw-semibold text-dark"><i class="bi bi-shield-exclamation me-1 text-primary"></i>Risk Explanation</div>
+          <div>Checks current stock, reorder level, lead time, and forecasted demand for a specified product or SKU.</div>
+        </div>
+        <div>
+          <div class="fw-semibold text-dark"><i class="bi bi-sliders2 me-1 text-primary"></i>What-If Simulation</div>
+          <div>Runs the deterministic simulator with demand shift (-80% to +500%), supplier delay (0&ndash;180d), and duration (1&ndash;180d).</div>
+        </div>
+      </div>
+    </div>
+
+    {% if suggestions %}
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Example Queries</h2>
+        </div>
+        <div class="panel-body d-flex flex-column gap-2">
+          {% for q in suggestions %}
+            <button type="button" class="suggestion-chip" data-query="{{ q }}">{{ q }}</button>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  "use strict";
+  const form = document.getElementById("copilotForm");
+  const input = document.getElementById("copilotInput");
+  const sendBtn = document.getElementById("copilotSendBtn");
+  const messages = document.getElementById("copilotMessages");
+  if (!form || !input || !messages) return;
+
+  function escapeHtml(value) {
+    const div = document.createElement("div");
+    div.textContent = value == null ? "" : String(value);
+    return div.innerHTML;
+  }
+
+  function appendMessage(role, htmlContent) {
+    const node = document.createElement("div");
+    node.className = "chat-msg chat-msg-" + role;
+    node.innerHTML = htmlContent;
+    messages.appendChild(node);
+    messages.scrollTop = messages.scrollHeight;
+    return node;
+  }
+
+  function renderStructuredResult(data) {
+    if (data.type === "risk") {
+      const level = String(data.risk_level || "Unknown");
+      const badgeClass = level === "High" ? "status-danger" : (level === "Medium" ? "status-warning" : "status-success");
+      const actions = Array.isArray(data.actions)
+        ? data.actions.map(a => "<li>" + escapeHtml(a) + "</li>").join("")
+        : "";
+      return `
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+          <span class="fw-semibold small">Risk Assessment &middot; ${escapeHtml(data.product)}</span>
+          <span class="status-badge ${badgeClass}">${escapeHtml(level)} Risk</span>
+        </div>
+        <div class="small mb-2">${escapeHtml(data.explanation)}</div>
+        ${actions ? `<div class="small fw-semibold mb-1">Suggested Actions</div><ul class="small text-secondary mb-0 ps-3">${actions}</ul>` : ""}
+      `;
+    }
+
+    if (data.type === "simulation") {
+      return `
+        <div class="fw-semibold small mb-1">Simulation Complete &middot; ${escapeHtml(data.product)}</div>
+        <div class="small text-secondary mb-2">Deterministic scenario executed using the SupplySage backend engine.</div>
+        <pre class="small bg-light border rounded p-2 mb-0" style="max-height: 220px; overflow: auto; white-space: pre-wrap;">${escapeHtml(JSON.stringify(data.comparison, null, 2))}</pre>
+      `;
+    }
+
+    return `<pre class="small mb-0" style="white-space: pre-wrap;">${escapeHtml(JSON.stringify(data, null, 2))}</pre>`;
+  }
+
+  document.querySelectorAll(".suggestion-chip").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      if (input.disabled) return;
+      input.value = btn.getAttribute("data-query") || "";
+      input.focus();
+    });
+  });
+
+  form.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const question = input.value.trim();
+    if (!question) return;
+
+    appendMessage("user", escapeHtml(question));
+    input.value = "";
+    input.disabled = true;
+    sendBtn.disabled = true;
+
+    const loadingNode = appendMessage(
+      "assistant",
+      '<span class="spinner-border spinner-border-sm me-2 text-primary" role="status"></span><span class="small text-muted">Analyzing query with backend services...</span>'
+    );
+
+    const csrfInput = form.querySelector("input[name='csrfmiddlewaretoken']");
+    try {
+      const response = await fetch(form.getAttribute("data-endpoint"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": csrfInput ? csrfInput.value : "",
+        },
+        body: JSON.stringify({ question: question }),
+      });
+
+      const payload = await response.json();
+      loadingNode.remove();
+
+      if (!response.ok) {
+        appendMessage("error", "<strong>Unable to process request:</strong> " + escapeHtml(payload.error || "Unexpected error."));
+      } else {
+        appendMessage("assistant", renderStructuredResult(payload));
+      }
+    } catch (err) {
+      loadingNode.remove();
+      appendMessage("error", "<strong>Network error:</strong> Could not reach the AI Copilot endpoint.");
+    } finally {
+      input.disabled = false;
+      sendBtn.disabled = false;
+      input.focus();
+    }
+  });
+})();
+</script>
+{% endblock %}

@@ -1,20 +1,34 @@
 {% extends "base.html" %}
 {% block title %}Demand Forecast{% endblock %}
 {% block page_title %}Demand Forecasting{% endblock %}
-{% block page_subtitle %}7-day demand projections using Scikit-learn regression or moving-average baseline{% endblock %}
+{% block page_subtitle %}7-day demand estimates, historical observations, and chronological model backtesting{% endblock %}
+
+{% block page_actions %}
+  {% if selected_product %}
+    <form method="post" action="{% url 'forecasting:load_sample' selected_product.pk %}" class="m-0">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-secondary btn-sm text-nowrap" title="Load 30 days of demo demand history">
+        <i class="bi bi-cloud-download me-1"></i>Load Sample
+      </button>
+    </form>
+  {% endif %}
+{% endblock %}
 
 {% block content %}
 {% if not products %}
-  <div class="surface-card p-5 text-center">
-    <h2 class="h5 fw-bold">No Products Available</h2>
-    <p class="text-muted">Add a product or run <code>python manage.py seed_data</code> before generating demand forecasts.</p>
-    <a href="{% url 'inventory:create' %}" class="btn btn-navy btn-sm">Add Product</a>
+  <div class="panel">
+    <div class="empty-state">
+      <i class="bi bi-graph-up"></i>
+      <h2 class="h6 fw-bold text-dark mb-1">No Products Available</h2>
+      <p class="small mb-3">Add products or run <code>python manage.py seed_data</code> before generating forecasts.</p>
+      <a href="{% url 'inventory:create' %}" class="btn btn-primary-ss btn-sm">Add Product</a>
+    </div>
   </div>
 {% else %}
-  <div class="surface-card p-3 mb-3">
+  <div class="filter-bar">
     <form method="get" class="row g-2 align-items-end">
-      <div class="col-md-6">
-        <label class="form-label small fw-semibold mb-1">Select Product</label>
+      <div class="col-12 col-md-5">
+        <label class="form-label small mb-1">Product</label>
         <select name="product" class="form-select form-select-sm" onchange="this.form.submit()">
           {% for prod in products %}
             <option value="{{ prod.pk }}" {% if selected_product and prod.pk == selected_product.pk %}selected{% endif %}>
@@ -23,168 +37,222 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-4">
-        <label class="form-label small fw-semibold mb-1">Forecasting Model</label>
+      <div class="col-12 col-md-5">
+        <label class="form-label small mb-1">Forecasting Method</label>
         <select name="model" class="form-select form-select-sm" onchange="this.form.submit()">
-          <option value="auto" {% if model_mode == "auto" %}selected{% endif %}>Auto (Scikit-learn Ridge if &ge;14 days, else Moving Avg)</option>
+          <option value="auto" {% if model_mode == "auto" %}selected{% endif %}>Auto (Ridge Regression if &ge;14 records, else Moving Avg)</option>
           <option value="moving_average" {% if model_mode == "moving_average" %}selected{% endif %}>7-Day Moving-Average Baseline</option>
         </select>
       </div>
-      <div class="col-md-2">
-        <button type="submit" class="btn btn-navy btn-sm w-100">Update Forecast</button>
+      <div class="col-12 col-md-2">
+        <button type="submit" class="btn btn-primary-ss btn-sm w-100">Update</button>
       </div>
     </form>
   </div>
 
   {% if selected_product and forecast %}
-    <!-- Forecast Summary KPIs -->
-    <div class="row g-3 mb-3">
-      <div class="col-md-3">
+    <div class="row g-2 mb-3">
+      <div class="col-6 col-lg-3">
         <div class="kpi-card">
-          <div class="kpi-label">Active Model</div>
-          <div class="fw-bold text-dark">{{ forecast.model_label }}</div>
-          <div class="kpi-sub">{{ forecast.historical_dates|length }} historical record(s)</div>
+          <div class="kpi-label">Active Method</div>
+          <div class="fw-bold small text-dark">{{ forecast.model_label }}</div>
+          <div class="kpi-meta">
+            {% if forecast.has_sufficient_data %}
+              <span class="status-badge status-success">Sufficient ({{ forecast.historical_dates|length }}d)</span>
+            {% else %}
+              <span class="status-badge status-warning">Limited ({{ forecast.historical_dates|length }}d)</span>
+            {% endif %}
+          </div>
         </div>
       </div>
-      <div class="col-md-3">
+      <div class="col-6 col-lg-3">
         <div class="kpi-card">
           <div class="kpi-label">7-Day Forecast Total</div>
-          <div class="kpi-value">
-            {% if forecast.has_sufficient_data %}{{ forecast.forecast_7d_total|floatformat:1 }}{% else %}&mdash;{% endif %}
-          </div>
-          <div class="kpi-sub">Estimated units (next 7 days)</div>
+          <div class="kpi-value">{% if forecast.has_sufficient_data %}{{ forecast.forecast_7d_total|floatformat:1 }}{% else %}&mdash;{% endif %}</div>
+          <div class="kpi-meta">Estimated units (next 7 days)</div>
         </div>
       </div>
-      <div class="col-md-3">
+      <div class="col-6 col-lg-3">
         <div class="kpi-card">
           <div class="kpi-label">Forecast Daily Avg</div>
-          <div class="kpi-value">
-            {% if forecast.has_sufficient_data %}{{ forecast.forecast_daily_avg|floatformat:2 }}{% else %}&mdash;{% endif %}
-          </div>
-          <div class="kpi-sub">Configured baseline: {{ selected_product.average_daily_demand }}/day</div>
+          <div class="kpi-value">{% if forecast.has_sufficient_data %}{{ forecast.forecast_daily_avg|floatformat:2 }}{% else %}&mdash;{% endif %}</div>
+          <div class="kpi-meta">Configured avg: {{ selected_product.average_daily_demand }}/day</div>
         </div>
       </div>
-      <div class="col-md-3">
+      <div class="col-6 col-lg-3">
         <div class="kpi-card">
-          <div class="kpi-label">7-Day Moving Avg</div>
-          <div class="kpi-value">
-            {% if forecast.has_sufficient_data %}{{ forecast.moving_average_7d|floatformat:2 }}{% else %}&mdash;{% endif %}
-          </div>
-          <div class="kpi-sub">Current stock: {{ selected_product.current_stock }} units</div>
+          <div class="kpi-label">7d Moving Avg</div>
+          <div class="kpi-value">{% if forecast.has_sufficient_data %}{{ forecast.moving_average_7d|floatformat:2 }}{% else %}&mdash;{% endif %}</div>
+          <div class="kpi-meta">On hand: {{ selected_product.current_stock }} units</div>
         </div>
       </div>
-    </div>
-
-    <div class="advisory-banner mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <div>
-        <i class="bi bi-info-circle me-1 text-primary"></i>
-        <strong>Model Transparency:</strong> {{ forecast.notes }}
-      </div>
-      <form method="post" action="{% url 'forecasting:load_sample' selected_product.pk %}" class="m-0">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-outline-primary btn-sm">
-          <i class="bi bi-cloud-download me-1"></i>Load 30-Day Sample History
-        </button>
-      </form>
     </div>
 
     {% if not forecast.has_sufficient_data %}
-      <div class="alert alert-warning">
-        <h2 class="h6 fw-bold mb-1">Insufficient Historical Demand Data</h2>
-        <p class="mb-0 small">{{ forecast.insufficient_reason }}</p>
+      <div class="alert alert-warning py-2 px-3 small mb-3">
+        <strong>Insufficient Historical Data:</strong> {{ forecast.insufficient_reason }}
       </div>
     {% endif %}
 
-    {% if chart_div %}
-      <div class="surface-card p-3 mb-4">
-        {{ chart_div|safe }}
+    <div class="row g-3 mb-3">
+      <div class="col-lg-8">
+        <div class="panel h-100">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Historical vs. Predicted Demand</h2>
+              <p class="panel-subtitle">{{ forecast.notes }}</p>
+            </div>
+          </div>
+          <div class="panel-body py-2">
+            {% if chart_div %}
+              {{ chart_div|safe }}
+            {% else %}
+              <div class="empty-state py-5">
+                <i class="bi bi-bar-chart-line"></i>
+                <span class="small">No historical observations recorded for {{ selected_product.name }} yet. Log daily demand or click <strong>Load Sample</strong>.</span>
+              </div>
+            {% endif %}
+          </div>
+        </div>
       </div>
-    {% endif %}
 
-    <div class="row g-3">
-      <div class="col-lg-5">
-        <div class="surface-card p-3 h-100">
-          <h2 class="h6 fw-bold mb-3">7-Day Forecast Schedule (Estimates)</h2>
-          {% if forecast.has_sufficient_data %}
+      <div class="col-lg-4">
+        <div class="panel h-100">
+          <div class="panel-header">
+            <h2 class="panel-title">7-Day Forecast Schedule</h2>
+            <span class="status-badge status-info">Estimates</span>
+          </div>
+          {% if forecast_rows %}
             <div class="table-responsive">
-              <table class="table table-sm align-middle mb-0">
+              <table class="table data-table align-middle">
                 <thead>
                   <tr>
-                    <th>Forecast Date</th>
-                    <th>Predicted Units</th>
-                    <th>Moving Avg Baseline</th>
+                    <th>Date</th>
+                    <th class="text-end">Predicted</th>
+                    <th class="text-end">MA Base</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {% for f_date in forecast.forecast_dates %}
+                  {% for f_date, f_val, b_val in forecast_rows %}
                     <tr>
-                      <td>{{ f_date|date:"Y-m-d (D)" }}</td>
-                      <td class="fw-semibold">
-                        {% for val in forecast.forecast_values %}
-                          {% if forloop.counter == forloop.parentloop.counter %}{{ val|floatformat:2 }}{% endif %}
-                        {% endfor %}
-                      </td>
-                      <td class="text-muted">
-                        {% for bval in forecast.baseline_forecast_values %}
-                          {% if forloop.counter == forloop.parentloop.counter %}{{ bval|floatformat:2 }}{% endif %}
-                        {% endfor %}
-                      </td>
+                      <td class="tabular-nums">{{ f_date|date:"M d (D)" }}</td>
+                      <td class="text-end fw-semibold tabular-nums">{{ f_val|floatformat:2 }}</td>
+                      <td class="text-end text-muted tabular-nums">{{ b_val|floatformat:2 }}</td>
                     </tr>
                   {% endfor %}
                 </tbody>
               </table>
             </div>
           {% else %}
-            <div class="text-muted small">Not enough historical records to display a 7-day projection table.</div>
+            <div class="empty-state py-4"><i class="bi bi-calendar-x"></i><span class="small">Not enough data for a 7-day schedule.</span></div>
           {% endif %}
         </div>
       </div>
+    </div>
 
-      <div class="col-lg-3">
-        <div class="surface-card p-3 h-100">
-          <h2 class="h6 fw-bold mb-3">Log Daily Demand</h2>
-          <form method="post" action="{% url 'forecasting:add_record' %}">
-            {% csrf_token %}
-            <div class="mb-2">
-              <label class="form-label small fw-semibold mb-1">Product</label>
-              {{ demand_form.product }}
+    <div class="row g-3">
+      <div class="col-lg-4">
+        <div class="panel h-100">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Model Backtest (Holdout)</h2>
+              <p class="panel-subtitle">Chronological split, no shuffling</p>
             </div>
-            <div class="mb-2">
-              <label class="form-label small fw-semibold mb-1">Date</label>
-              {{ demand_form.date }}
-            </div>
-            <div class="mb-3">
-              <label class="form-label small fw-semibold mb-1">Units Demanded</label>
-              {{ demand_form.units_demanded }}
-            </div>
-            <button type="submit" class="btn btn-navy btn-sm w-100">Save Demand Record</button>
-          </form>
+          </div>
+          <div class="panel-body">
+            {% if evaluation and evaluation.has_sufficient_data %}
+              <div class="small text-muted mb-2">
+                Train: <strong>{{ evaluation.train_size }}d</strong> &middot; Test: <strong>{{ evaluation.test_size }}d</strong>
+              </div>
+              <table class="table data-table mb-2">
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th class="text-end">MAE</th>
+                    <th class="text-end">RMSE</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Moving Avg</td>
+                    <td class="text-end tabular-nums">{{ evaluation.moving_average.mae|floatformat:2 }}</td>
+                    <td class="text-end tabular-nums">{{ evaluation.moving_average.rmse|floatformat:2 }}</td>
+                  </tr>
+                  <tr>
+                    <td>Ridge Reg.</td>
+                    {% if evaluation.ridge_regression.evaluated %}
+                      <td class="text-end tabular-nums">{{ evaluation.ridge_regression.mae|floatformat:2 }}</td>
+                      <td class="text-end tabular-nums">{{ evaluation.ridge_regression.rmse|floatformat:2 }}</td>
+                    {% else %}
+                      <td colspan="2" class="text-end cell-secondary">Needs &ge;14 train days</td>
+                    {% endif %}
+                  </tr>
+                </tbody>
+              </table>
+              <div class="notice-bar small">
+                <strong>Better on test:</strong> {{ evaluation.better_model_label }}
+              </div>
+            {% else %}
+              <div class="small text-muted">{{ evaluation.insufficient_reason|default:"Insufficient records for backtesting." }}</div>
+            {% endif %}
+          </div>
         </div>
       </div>
 
       <div class="col-lg-4">
-        <div class="surface-card p-3 h-100">
-          <h2 class="h6 fw-bold mb-3">Recent Historical Observations</h2>
+        <div class="panel h-100">
+          <div class="panel-header">
+            <h2 class="panel-title">Log Daily Demand</h2>
+          </div>
+          <div class="panel-body">
+            <form method="post" action="{% url 'forecasting:add_record' %}">
+              {% csrf_token %}
+              <div class="mb-2">
+                <label class="form-label small mb-1">Product</label>
+                {{ demand_form.product }}
+              </div>
+              <div class="row g-2 mb-3">
+                <div class="col-7">
+                  <label class="form-label small mb-1">Date</label>
+                  {{ demand_form.date }}
+                </div>
+                <div class="col-5">
+                  <label class="form-label small mb-1">Units</label>
+                  {{ demand_form.units_demanded }}
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary-ss btn-sm w-100">Save Record</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="panel h-100">
+          <div class="panel-header">
+            <h2 class="panel-title">Recent Observations</h2>
+            <span class="cell-secondary">Latest 10</span>
+          </div>
           {% if recent_records %}
-            <div class="table-responsive">
-              <table class="table table-sm mb-0">
+            <div class="table-responsive" style="max-height: 220px; overflow-y: auto;">
+              <table class="table data-table align-middle">
                 <thead>
                   <tr>
                     <th>Date</th>
-                    <th>Units</th>
-                    <th>Type</th>
+                    <th class="text-end">Units</th>
+                    <th class="text-end">Source</th>
                   </tr>
                 </thead>
                 <tbody>
                   {% for rec in recent_records %}
                     <tr>
-                      <td>{{ rec.date|date:"Y-m-d" }}</td>
-                      <td class="fw-semibold">{{ rec.units_demanded }}</td>
-                      <td>
+                      <td class="tabular-nums">{{ rec.date|date:"Y-m-d" }}</td>
+                      <td class="text-end fw-semibold tabular-nums">{{ rec.units_demanded }}</td>
+                      <td class="text-end">
                         {% if rec.is_demo %}
-                          <span class="demo-pill">Demo</span>
+                          <span class="demo-tag">Demo</span>
                         {% else %}
-                          <span class="badge bg-light text-dark border">Recorded</span>
+                          <span class="status-badge status-neutral">Actual</span>
                         {% endif %}
                       </td>
                     </tr>
@@ -193,7 +261,7 @@
               </table>
             </div>
           {% else %}
-            <div class="text-muted small">No historical observations logged for this product yet.</div>
+            <div class="empty-state py-4"><span class="small">No observations logged yet.</span></div>
           {% endif %}
         </div>
       </div>

@@ -1,6 +1,7 @@
 """Dashboard analytics aggregation and Plotly visualization builders."""
+from collections import defaultdict
 from decimal import Decimal
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import plotly.graph_objects as go
 from django.db.models import DecimalField, ExpressionWrapper, F, Sum
@@ -9,8 +10,8 @@ from plotly.offline import plot as plotly_plot
 from forecasting.models import DemandRecord
 from inventory.models import InventoryActivity, Product
 from risk_management.services import (
+    Recommendation,
     assess_all_products,
-    build_risk_overview_chart,
     generate_recommendations,
     summarize_risk_counts,
 )
@@ -18,7 +19,7 @@ from suppliers.models import Supplier
 
 
 def build_inventory_distribution_chart() -> Optional[str]:
-    """Build a Plotly bar chart of inventory units and value by category."""
+    """Build a compact Plotly bar chart of inventory units and value by category."""
     rows = list(
         Product.objects.values("category")
         .annotate(
@@ -44,27 +45,36 @@ def build_inventory_distribution_chart() -> Optional[str]:
             go.Bar(
                 x=categories,
                 y=units,
-                marker_color="#0f2c59",
-                text=[f"{u:,} units<br>${v:,.0f}" for u, v in zip(units, values)],
-                textposition="auto",
-                hovertemplate="<b>%{x}</b><br>Units: %{y:,}<extra></extra>",
+                marker_color="#1d4ed8",
+                text=[f"{u:,}" for u in units],
+                textposition="outside",
+                customdata=values,
+                hovertemplate="<b>%{x}</b><br>Units: %{y:,}<br>Est. Value: $%{customdata:,.0f}<extra></extra>",
             )
         ]
     )
     fig.update_layout(
-        title="Inventory Distribution by Category",
-        xaxis_title="Category",
-        yaxis_title="Stock Units",
+        xaxis_title=None,
+        yaxis_title="Units",
         template="plotly_white",
-        margin={"l": 45, "r": 20, "t": 55, "b": 45},
-        height=320,
+        font={"family": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", "size": 11, "color": "#475569"},
+        margin={"l": 40, "r": 12, "t": 18, "b": 42},
+        height=245,
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
     )
-    fig.update_yaxes(rangemode="tozero")
-    return plotly_plot(fig, output_type="div", include_plotlyjs=False)
+    fig.update_yaxes(rangemode="tozero", gridcolor="#f1f5f9")
+    fig.update_xaxes(tickangle=-18 if len(categories) > 4 else 0)
+    return plotly_plot(
+        fig,
+        output_type="div",
+        include_plotlyjs=False,
+        config={"displayModeBar": False, "responsive": True},
+    )
 
 
 def build_demand_trend_chart() -> Optional[str]:
-    """Build an aggregated daily demand trend chart from stored DemandRecord rows."""
+    """Build a compact aggregated daily demand trend chart from DemandRecord rows."""
     rows = list(
         DemandRecord.objects.values("date")
         .annotate(total_demand=Sum("units_demanded"))
@@ -83,27 +93,113 @@ def build_demand_trend_chart() -> Optional[str]:
                 y=totals,
                 mode="lines+markers",
                 name="Total Daily Demand",
-                line={"color": "#0ea5a4", "width": 2.5},
-                marker={"size": 6, "color": "#0ea5a4"},
+                line={"color": "#1d4ed8", "width": 2},
+                marker={"size": 4, "color": "#1d4ed8"},
                 fill="tozeroy",
-                fillcolor="rgba(14, 165, 164, 0.12)",
+                fillcolor="rgba(29, 78, 216, 0.08)",
+                hovertemplate="%{x}<br><b>%{y:,} units</b><extra></extra>",
             )
         ]
     )
     fig.update_layout(
-        title="Aggregate Historical Demand Trend (Last 30 Recorded Days)",
-        xaxis_title="Date",
-        yaxis_title="Total Units Demanded",
+        xaxis_title=None,
+        yaxis_title="Units",
         template="plotly_white",
-        margin={"l": 45, "r": 20, "t": 55, "b": 45},
-        height=320,
+        font={"family": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", "size": 11, "color": "#475569"},
+        margin={"l": 40, "r": 12, "t": 18, "b": 34},
+        height=245,
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        showlegend=False,
     )
-    fig.update_yaxes(rangemode="tozero")
-    return plotly_plot(fig, output_type="div", include_plotlyjs=False)
+    fig.update_yaxes(rangemode="tozero", gridcolor="#f1f5f9")
+    fig.update_xaxes(gridcolor="#f8fafc")
+    return plotly_plot(
+        fig,
+        output_type="div",
+        include_plotlyjs=False,
+        config={"displayModeBar": False, "responsive": True},
+    )
+
+
+def build_compact_risk_donut(counts: Dict[str, int]) -> Optional[str]:
+    """Build a compact Plotly donut chart for risk classification."""
+    values = [counts.get("High", 0), counts.get("Medium", 0), counts.get("Low", 0)]
+    if sum(values) == 0:
+        return None
+
+    labels = ["High Risk", "Medium Risk", "Low Risk"]
+    colors = ["#dc2626", "#d97706", "#059669"]
+
+    fig = go.Figure(
+        data=[
+            go.Pie(
+                labels=labels,
+                values=values,
+                hole=0.62,
+                marker={"colors": colors, "line": {"color": "#ffffff", "width": 2}},
+                textinfo="value",
+                hovertemplate="<b>%{label}</b><br>%{value} SKUs (%{percent})<extra></extra>",
+                sort=False,
+            )
+        ]
+    )
+    fig.update_layout(
+        template="plotly_white",
+        font={"family": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", "size": 11, "color": "#475569"},
+        margin={"l": 10, "r": 10, "t": 14, "b": 28},
+        height=245,
+        legend={"orientation": "h", "yanchor": "top", "y": -0.04, "xanchor": "center", "x": 0.5},
+        paper_bgcolor="rgba(0,0,0,0)",
+    )
+    return plotly_plot(
+        fig,
+        output_type="div",
+        include_plotlyjs=False,
+        config={"displayModeBar": False, "responsive": True},
+    )
+
+
+def group_recommendations(
+    recommendations: List[Recommendation],
+    limit: Optional[int] = 3,
+) -> List[Dict[str, Any]]:
+    """Group similar recommendations by category to avoid repetitive card lists."""
+    priority_rank = {"High": 0, "Medium": 1, "Low": 2}
+    grouped: Dict[str, List[Recommendation]] = defaultdict(list)
+    for rec in recommendations:
+        grouped[rec.category].append(rec)
+
+    result: List[Dict[str, Any]] = []
+    for category, items in grouped.items():
+        items.sort(key=lambda r: priority_rank.get(r.priority, 3))
+        top_priority = items[0].priority
+        badge_class = {"High": "danger", "Medium": "warning", "Low": "info"}.get(
+            top_priority, "secondary"
+        )
+        result.append(
+            {
+                "category": category,
+                "issue_title": category,
+                "severity": top_priority,
+                "badge_class": badge_class,
+                "affected_count": len(items),
+                "suggested_action": items[0].suggested_action,
+                "summary": (
+                    items[0].rationale
+                    if len(items) == 1
+                    else f"{len(items)} SKU(s) share this operational signal. Expand to review each product."
+                ),
+                "items": items,
+            }
+        )
+
+    result.sort(key=lambda g: (priority_rank.get(g["severity"], 3), -g["affected_count"]))
+    return result[:limit] if limit is not None else result
 
 
 def get_dashboard_context() -> Dict[str, Any]:
-    """Compute all dashboard KPIs, charts, risk alerts, and activity strictly from DB."""
+    """Compute compact dashboard KPIs, charts, alerts, and activity strictly from DB."""
     products_qs = Product.objects.select_related("supplier").all()
     total_products = products_qs.count()
     total_suppliers = Supplier.objects.count()
@@ -125,13 +221,22 @@ def get_dashboard_context() -> Dict[str, Any]:
     risk_counts = summarize_risk_counts(assessments)
     high_risk_count = risk_counts.get("High", 0)
 
-    attention_products = [a for a in assessments if a.risk_level in ("High", "Medium")][:8]
-    recommendations = generate_recommendations(assessments, limit=6)
-    recent_activities = InventoryActivity.objects.select_related("product", "performed_by")[:8]
+    # Top 5 highest-priority attention products only
+    attention_products = [a for a in assessments if a.risk_level in ("High", "Medium")][:5]
+
+    # Grouped recommendations: top 3 most important groups
+    all_recommendations = generate_recommendations(assessments, limit=50)
+    recommendation_groups = group_recommendations(all_recommendations, limit=3)
+
+    # 5 meaningful recent activities excluding demo-seeding events
+    recent_activities = (
+        InventoryActivity.objects.select_related("product", "performed_by")
+        .exclude(action=InventoryActivity.ACTION_SEEDED)[:5]
+    )
 
     inventory_chart = build_inventory_distribution_chart()
     demand_chart = build_demand_trend_chart()
-    risk_chart = build_risk_overview_chart(risk_counts) if assessments else None
+    risk_chart = build_compact_risk_donut(risk_counts) if assessments else None
 
     return {
         "kpis": {
@@ -147,7 +252,8 @@ def get_dashboard_context() -> Dict[str, Any]:
         "demand_chart": demand_chart,
         "risk_chart": risk_chart,
         "attention_products": attention_products,
-        "recommendations": recommendations,
+        "recommendations": all_recommendations[:6],
+        "recommendation_groups": recommendation_groups,
         "recent_activities": recent_activities,
         "has_data": total_products > 0 or total_suppliers > 0,
     }

@@ -1,154 +1,190 @@
 {% extends "base.html" %}
 {% load humanize %}
 {% block title %}Dashboard{% endblock %}
-{% block page_title %}Executive Supply Chain Dashboard{% endblock %}
-{% block page_subtitle %}Live inventory posture, demand trends, risk alerts, and decision-support recommendations{% endblock %}
+{% block page_title %}Executive Dashboard{% endblock %}
+{% block page_subtitle %}Live inventory posture, demand trends, prioritized risk alerts, and operational activity{% endblock %}
+
+{% block page_actions %}
+  <a href="{% url 'inventory:create' %}" class="btn btn-primary-ss btn-sm d-none d-md-inline-flex align-items-center gap-1">
+    <i class="bi bi-plus-lg"></i><span>Add Product</span>
+  </a>
+{% endblock %}
 
 {% block content %}
 {% if not has_data %}
-  <div class="surface-card p-5 text-center mb-4">
-    <i class="bi bi-database-exclamation fs-1 text-muted"></i>
-    <h2 class="h5 fw-bold mt-3">No Supply Chain Records Yet</h2>
-    <p class="text-muted mb-3">
-      Your database is currently empty. Add suppliers and products manually, or populate demonstration data using
-      <code>python manage.py seed_data</code>.
-    </p>
-    <div class="d-flex justify-content-center gap-2">
-      <a href="{% url 'suppliers:create' %}" class="btn btn-outline-primary">Add Supplier</a>
-      <a href="{% url 'inventory:create' %}" class="btn btn-navy">Add Product</a>
+  <div class="panel mb-3">
+    <div class="empty-state">
+      <i class="bi bi-database"></i>
+      <h2 class="h6 fw-bold text-dark mb-1">No Supply Chain Records Yet</h2>
+      <p class="small mb-3">
+        Add suppliers and products manually, or load demonstration records with <code>python manage.py seed_data</code>.
+      </p>
+      <div class="d-flex justify-content-center gap-2">
+        <a href="{% url 'suppliers:create' %}" class="btn btn-outline-secondary btn-sm">Add Supplier</a>
+        <a href="{% url 'inventory:create' %}" class="btn btn-primary-ss btn-sm">Add Product</a>
+      </div>
     </div>
   </div>
 {% endif %}
 
-<!-- KPI Row -->
-<div class="row g-3 mb-4">
+<!-- KPI Strip -->
+<div class="row g-2 mb-3">
   <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card">
       <div class="kpi-label">Total Products</div>
       <div class="kpi-value">{{ kpis.total_products|intcomma }}</div>
-      <div class="kpi-sub">Active tracked SKUs</div>
+      <div class="kpi-meta">Tracked SKUs</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card">
       <div class="kpi-label">Total Units</div>
       <div class="kpi-value">{{ kpis.total_units|intcomma }}</div>
-      <div class="kpi-sub">On-hand inventory</div>
+      <div class="kpi-meta">On-hand stock</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card">
       <div class="kpi-label">Low-Stock SKUs</div>
       <div class="kpi-value {% if kpis.low_stock_products > 0 %}text-warning{% endif %}">{{ kpis.low_stock_products|intcomma }}</div>
-      <div class="kpi-sub">At or below reorder level</div>
+      <div class="kpi-meta">At or below reorder</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card">
       <div class="kpi-label">High-Risk SKUs</div>
       <div class="kpi-value {% if kpis.high_risk_products > 0 %}text-danger{% endif %}">{{ kpis.high_risk_products|intcomma }}</div>
-      <div class="kpi-sub">Heuristic risk alert</div>
+      <div class="kpi-meta">Heuristic priority</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card">
       <div class="kpi-label">Total Suppliers</div>
       <div class="kpi-value">{{ kpis.total_suppliers|intcomma }}</div>
-      <div class="kpi-sub">Registered vendors</div>
+      <div class="kpi-meta">Active vendors</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card">
       <div class="kpi-label">Est. Stock Value</div>
       <div class="kpi-value">${{ kpis.estimated_inventory_value|floatformat:0|intcomma }}</div>
-      <div class="kpi-sub">Units &times; unit price</div>
+      <div class="kpi-meta">Acquisition cost</div>
     </div>
   </div>
 </div>
 
-<!-- Charts Row -->
-<div class="row g-3 mb-4">
+<!-- Analytics Row -->
+<div class="row g-3 mb-3">
   <div class="col-lg-5">
-    <div class="surface-card p-3 h-100">
-      {% if inventory_chart %}
-        {{ inventory_chart|safe }}
-      {% else %}
-        <div class="text-muted text-center py-5">No inventory data available for distribution chart.</div>
-      {% endif %}
+    <div class="panel h-100">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Historical Demand Trend</h2>
+          <p class="panel-subtitle">Aggregate daily demand (last 30 recorded days)</p>
+        </div>
+        <a href="{% url 'forecasting:overview' %}" class="small fw-medium">Forecast &rarr;</a>
+      </div>
+      <div class="panel-body py-2">
+        {% if demand_chart %}
+          {{ demand_chart|safe }}
+        {% else %}
+          <div class="empty-state py-4"><i class="bi bi-graph-up"></i><span class="small">No historical demand records yet.</span></div>
+        {% endif %}
+      </div>
     </div>
   </div>
+
   <div class="col-lg-4">
-    <div class="surface-card p-3 h-100">
-      {% if demand_chart %}
-        {{ demand_chart|safe }}
-      {% else %}
-        <div class="text-muted text-center py-5">No historical demand records available yet.</div>
-      {% endif %}
+    <div class="panel h-100">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Inventory by Category</h2>
+          <p class="panel-subtitle">On-hand units across product lines</p>
+        </div>
+        <a href="{% url 'inventory:list' %}" class="small fw-medium">Catalog &rarr;</a>
+      </div>
+      <div class="panel-body py-2">
+        {% if inventory_chart %}
+          {{ inventory_chart|safe }}
+        {% else %}
+          <div class="empty-state py-4"><i class="bi bi-bar-chart"></i><span class="small">No inventory data available.</span></div>
+        {% endif %}
+      </div>
     </div>
   </div>
+
   <div class="col-lg-3">
-    <div class="surface-card p-3 h-100">
-      {% if risk_chart %}
-        {{ risk_chart|safe }}
-      {% else %}
-        <div class="text-muted text-center py-5">No products available for risk overview.</div>
-      {% endif %}
+    <div class="panel h-100">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Risk Distribution</h2>
+          <p class="panel-subtitle">Heuristic SKU posture</p>
+        </div>
+        <a href="{% url 'risk_management:analysis' %}" class="small fw-medium">Details &rarr;</a>
+      </div>
+      <div class="panel-body py-2">
+        {% if risk_chart %}
+          {{ risk_chart|safe }}
+        {% else %}
+          <div class="empty-state py-4"><i class="bi bi-pie-chart"></i><span class="small">No SKUs assessed yet.</span></div>
+        {% endif %}
+      </div>
     </div>
   </div>
 </div>
 
-<!-- Attention Products & Recommendations -->
-<div class="row g-3 mb-4">
+<!-- Attention Table & Grouped Recommendations -->
+<div class="row g-3 mb-3">
   <div class="col-lg-7">
-    <div class="surface-card p-3 h-100">
-      <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="panel h-100">
+      <div class="panel-header">
         <div>
-          <h2 class="h6 fw-bold mb-0">Products Requiring Attention</h2>
-          <div class="small text-muted">High and medium heuristic risk items sorted by urgency</div>
+          <h2 class="panel-title">Products Requiring Attention</h2>
+          <p class="panel-subtitle">Top 5 highest-priority SKUs by risk and stock cover</p>
         </div>
-        <a href="{% url 'risk_management:analysis' %}" class="btn btn-outline-primary btn-sm">Full Risk View</a>
+        <a href="{% url 'risk_management:analysis' %}" class="btn btn-outline-secondary btn-sm">View Full Risk Analysis</a>
       </div>
-
       {% if attention_products %}
         <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
+          <table class="table data-table align-middle">
             <thead>
               <tr>
                 <th>Product</th>
-                <th>Stock / Reorder</th>
-                <th>Est. Cover</th>
+                <th>Supplier</th>
+                <th class="text-end">Stock / Reorder</th>
+                <th class="text-end">Est. Cover</th>
                 <th>Risk</th>
-                <th></th>
+                <th class="text-end">Actions</th>
               </tr>
             </thead>
             <tbody>
               {% for item in attention_products %}
                 <tr>
                   <td>
-                    <div class="fw-semibold">
-                      <a href="{% url 'inventory:detail' item.product.pk %}" class="text-decoration-none">{{ item.product.name }}</a>
-                      {% if item.product.is_demo %}<span class="demo-pill ms-1">Demo</span>{% endif %}
-                    </div>
-                    <div class="small text-muted">{{ item.product.sku }} &middot; {{ item.product.supplier.name }}</div>
+                    <a href="{% url 'inventory:detail' item.product.pk %}" class="cell-primary d-block text-decoration-none">
+                      {{ item.product.name }}
+                      {% if item.product.is_demo %}<span class="demo-tag ms-1">Demo</span>{% endif %}
+                    </a>
+                    <span class="cell-secondary tabular-nums">{{ item.product.sku }}</span>
                   </td>
-                  <td>
+                  <td class="cell-secondary">{{ item.product.supplier.name }}</td>
+                  <td class="text-end tabular-nums">
                     <span class="fw-semibold">{{ item.product.current_stock }}</span>
-                    <span class="text-muted small">/ {{ item.product.reorder_level }}</span>
+                    <span class="text-muted">/ {{ item.product.reorder_level }}</span>
                   </td>
-                  <td>
+                  <td class="text-end tabular-nums">
                     {% if item.days_of_inventory_remaining is not None %}
-                      {{ item.days_of_inventory_remaining }} days
+                      {{ item.days_of_inventory_remaining }}d
                     {% else %}
-                      <span class="text-muted">N/A</span>
+                      <span class="text-muted">&mdash;</span>
                     {% endif %}
                   </td>
                   <td>
-                    <span class="badge bg-{{ item.badge_class }}">{{ item.risk_level }} Risk</span>
+                    <span class="status-badge status-{{ item.badge_class }}">{{ item.risk_level }}</span>
                   </td>
-                  <td class="text-end">
-                    <a href="{% url 'simulation:simulator' %}?product={{ item.product.pk }}&demand_increase_pct=25&supplier_delay_days=5&duration_days=30" class="btn btn-outline-secondary btn-sm" title="Simulate disruption">
-                      Simulate
-                    </a>
+                  <td class="text-end text-nowrap">
+                    <a href="{% url 'inventory:detail' item.product.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Product details">Details</a>
+                    <a href="{% url 'simulation:simulator' %}?product={{ item.product.pk }}&demand_increase_pct=25&supplier_delay_days=5&duration_days=30" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Simulate scenario">Simulate</a>
                   </td>
                 </tr>
               {% endfor %}
@@ -156,83 +192,109 @@
           </table>
         </div>
       {% else %}
-        <div class="text-muted small py-3">No high or medium risk products detected.</div>
+        <div class="empty-state py-4">
+          <i class="bi bi-check-circle"></i>
+          <span class="small">No high or medium risk products detected.</span>
+        </div>
       {% endif %}
     </div>
   </div>
 
   <div class="col-lg-5">
-    <div class="surface-card p-3 h-100">
-      <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="panel h-100">
+      <div class="panel-header">
         <div>
-          <h2 class="h6 fw-bold mb-0">Decision-Support Recommendations</h2>
-          <div class="small text-muted">Generated from current inventory, forecast &amp; risk records</div>
+          <h2 class="panel-title">Recommendation Summary</h2>
+          <p class="panel-subtitle">Top 3 grouped operational signals</p>
         </div>
+        <a href="{% url 'risk_management:analysis' %}#recommendations" class="small fw-medium">All &rarr;</a>
       </div>
-
-      {% if recommendations %}
-        <div class="list-group list-group-flush">
-          {% for rec in recommendations %}
-            <div class="list-group-item px-0">
-              <div class="d-flex justify-content-between align-items-start gap-2">
-                <div class="fw-semibold small">{{ rec.title }}</div>
-                <span class="badge bg-{{ rec.badge_class }}">{{ rec.priority }}</span>
+      <div class="panel-body">
+        {% if recommendation_groups %}
+          {% for group in recommendation_groups %}
+            <details class="rec-group">
+              <summary>
+                <div class="min-w-0">
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="fw-semibold text-dark small">{{ group.issue_title }}</span>
+                    <span class="status-badge status-neutral">{{ group.affected_count }} SKU{{ group.affected_count|pluralize }}</span>
+                  </div>
+                  <div class="small text-muted mt-1">{{ group.suggested_action }}</div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                  <span class="status-badge status-{{ group.badge_class }}">{{ group.severity }}</span>
+                  <i class="bi bi-chevron-down small text-muted"></i>
+                </div>
+              </summary>
+              <div class="rec-group-body">
+                <ul class="list-unstyled mb-0 d-flex flex-column gap-1">
+                  {% for rec in group.items %}
+                    <li class="d-flex justify-content-between gap-2">
+                      <a href="{% url 'inventory:detail' rec.product_id %}" class="fw-medium">{{ rec.product_name }} <span class="text-muted">({{ rec.sku }})</span></a>
+                      <span class="text-muted text-end">{{ rec.priority }}</span>
+                    </li>
+                  {% endfor %}
+                </ul>
               </div>
-              <div class="small text-muted mt-1">{{ rec.rationale }}</div>
-              <div class="small text-dark mt-1"><strong>Suggested review:</strong> {{ rec.suggested_action }}</div>
-            </div>
+            </details>
           {% endfor %}
-        </div>
-      {% else %}
-        <div class="text-muted small py-3">No active recommendations at this time.</div>
-      {% endif %}
+        {% else %}
+          <div class="empty-state py-4">
+            <i class="bi bi-clipboard-check"></i>
+            <span class="small">No active recommendation groups right now.</span>
+          </div>
+        {% endif %}
+      </div>
     </div>
   </div>
 </div>
 
 <!-- Recent Inventory Activity -->
-<div class="surface-card p-3">
-  <div class="d-flex justify-content-between align-items-center mb-3">
+<div class="panel">
+  <div class="panel-header">
     <div>
-      <h2 class="h6 fw-bold mb-0">Recent Inventory Activity</h2>
-      <div class="small text-muted">Latest logged stock updates, product creations, and demand entries</div>
+      <h2 class="panel-title">Recent Inventory Activity</h2>
+      <p class="panel-subtitle">5 latest operational updates (demo-seeding events excluded)</p>
     </div>
-    <a href="{% url 'inventory:list' %}" class="btn btn-outline-secondary btn-sm">View Inventory</a>
+    <a href="{% url 'inventory:list' %}" class="btn btn-outline-secondary btn-sm">Open Inventory</a>
   </div>
   {% if recent_activities %}
     <div class="table-responsive">
-      <table class="table table-sm align-middle mb-0">
+      <table class="table data-table align-middle">
         <thead>
           <tr>
             <th>Timestamp</th>
             <th>Product</th>
             <th>Action</th>
-            <th>Delta</th>
-            <th>Stock After</th>
+            <th class="text-end">Change</th>
+            <th class="text-end">Stock After</th>
             <th>Notes</th>
           </tr>
         </thead>
         <tbody>
           {% for act in recent_activities %}
             <tr>
-              <td class="small text-muted">{{ act.created_at|date:"Y-m-d H:i" }}</td>
+              <td class="cell-secondary tabular-nums">{{ act.created_at|date:"Y-m-d H:i" }}</td>
               <td>
-                <a href="{% url 'inventory:detail' act.product.pk %}" class="text-decoration-none fw-semibold">{{ act.product.name }}</a>
-                <span class="small text-muted">({{ act.product.sku }})</span>
+                <a href="{% url 'inventory:detail' act.product.pk %}" class="fw-medium">{{ act.product.name }}</a>
+                <span class="cell-secondary ms-1">({{ act.product.sku }})</span>
               </td>
-              <td><span class="badge bg-light text-dark border">{{ act.get_action_display }}</span></td>
-              <td class="{% if act.quantity_delta > 0 %}text-success{% elif act.quantity_delta < 0 %}text-danger{% endif %}">
+              <td><span class="status-badge status-neutral">{{ act.get_action_display }}</span></td>
+              <td class="text-end tabular-nums fw-semibold {% if act.quantity_delta > 0 %}text-success{% elif act.quantity_delta < 0 %}text-danger{% endif %}">
                 {% if act.quantity_delta != 0 %}{{ act.quantity_delta|stringformat:"+d" }}{% else %}&mdash;{% endif %}
               </td>
-              <td>{{ act.stock_after }}</td>
-              <td class="small text-muted">{{ act.notes|default:"—" }}</td>
+              <td class="text-end tabular-nums">{{ act.stock_after|intcomma }}</td>
+              <td class="cell-secondary">{{ act.notes|default:"—" }}</td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   {% else %}
-    <div class="text-muted small py-2">No inventory activity recorded yet.</div>
+    <div class="empty-state py-3">
+      <i class="bi bi-clock-history"></i>
+      <span class="small">No operational stock updates recorded yet. Edit a product or log demand to record activity.</span>
+    </div>
   {% endif %}
 </div>
 {% endblock %}

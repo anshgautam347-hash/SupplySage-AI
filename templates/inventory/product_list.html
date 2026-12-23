@@ -1,18 +1,24 @@
 {% extends "base.html" %}
 {% load humanize %}
 {% block title %}Inventory{% endblock %}
-{% block page_title %}Inventory Catalog{% endblock %}
-{% block page_subtitle %}Search, filter, and manage product stock levels and reorder thresholds{% endblock %}
+{% block page_title %}Inventory Management{% endblock %}
+{% block page_subtitle %}Search, filter, sort, and manage product stock levels and reorder thresholds{% endblock %}
+
+{% block page_actions %}
+  <a href="{% url 'inventory:create' %}" class="btn btn-primary-ss btn-sm d-inline-flex align-items-center gap-1">
+    <i class="bi bi-plus-lg"></i><span>Add Product</span>
+  </a>
+{% endblock %}
 
 {% block content %}
-<div class="surface-card p-3 mb-3">
+<div class="filter-bar">
   <form method="get" class="row g-2 align-items-end">
-    <div class="col-md-4">
-      <label class="form-label small fw-semibold mb-1">Search</label>
-      <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Name, SKU, category, or supplier...">
+    <div class="col-12 col-md-4 col-lg-3">
+      <label class="form-label small mb-1">Search</label>
+      <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Product name or SKU...">
     </div>
-    <div class="col-md-2">
-      <label class="form-label small fw-semibold mb-1">Category</label>
+    <div class="col-6 col-md-4 col-lg-2">
+      <label class="form-label small mb-1">Category</label>
       <select name="category" class="form-select form-select-sm">
         <option value="">All Categories</option>
         {% for cat in categories %}
@@ -20,17 +26,8 @@
         {% endfor %}
       </select>
     </div>
-    <div class="col-md-2">
-      <label class="form-label small fw-semibold mb-1">Stock Status</label>
-      <select name="status" class="form-select form-select-sm">
-        <option value="">All Statuses</option>
-        <option value="healthy" {% if selected_status == "healthy" %}selected{% endif %}>Healthy</option>
-        <option value="low" {% if selected_status == "low" %}selected{% endif %}>Low Stock</option>
-        <option value="out" {% if selected_status == "out" %}selected{% endif %}>Out of Stock</option>
-      </select>
-    </div>
-    <div class="col-md-2">
-      <label class="form-label small fw-semibold mb-1">Supplier</label>
+    <div class="col-6 col-md-4 col-lg-2">
+      <label class="form-label small mb-1">Supplier</label>
       <select name="supplier" class="form-select form-select-sm">
         <option value="">All Suppliers</option>
         {% for sup in suppliers %}
@@ -38,34 +35,56 @@
         {% endfor %}
       </select>
     </div>
-    <div class="col-md-2 d-flex gap-2">
-      <button type="submit" class="btn btn-navy btn-sm flex-grow-1">Filter</button>
-      <a href="{% url 'inventory:list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+    <div class="col-6 col-md-4 col-lg-2">
+      <label class="form-label small mb-1">Stock Status</label>
+      <select name="status" class="form-select form-select-sm">
+        <option value="">All Statuses</option>
+        <option value="healthy" {% if selected_status == "healthy" %}selected{% endif %}>Healthy</option>
+        <option value="low" {% if selected_status == "low" %}selected{% endif %}>Low Stock</option>
+        <option value="out" {% if selected_status == "out" %}selected{% endif %}>Out of Stock</option>
+      </select>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+      <label class="form-label small mb-1">Sort By</label>
+      <select name="sort" class="form-select form-select-sm">
+        <option value="name" {% if selected_sort == "name" %}selected{% endif %}>Name (A&ndash;Z)</option>
+        <option value="name_desc" {% if selected_sort == "name_desc" %}selected{% endif %}>Name (Z&ndash;A)</option>
+        <option value="sku" {% if selected_sort == "sku" %}selected{% endif %}>SKU</option>
+        <option value="stock_asc" {% if selected_sort == "stock_asc" %}selected{% endif %}>Stock (Low&ndash;High)</option>
+        <option value="stock_desc" {% if selected_sort == "stock_desc" %}selected{% endif %}>Stock (High&ndash;Low)</option>
+        <option value="category" {% if selected_sort == "category" %}selected{% endif %}>Category</option>
+        <option value="price_desc" {% if selected_sort == "price_desc" %}selected{% endif %}>Unit Price (High&ndash;Low)</option>
+      </select>
+    </div>
+    <div class="col-12 col-md-4 col-lg-1 d-flex gap-1">
+      <button type="submit" class="btn btn-primary-ss btn-sm flex-grow-1">Apply</button>
+      <a href="{% url 'inventory:list' %}" class="btn btn-outline-secondary btn-sm" title="Reset filters"><i class="bi bi-arrow-counterclockwise"></i></a>
     </div>
   </form>
 </div>
 
-<div class="surface-card p-3">
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <div class="small text-muted">Showing <strong>{{ products|length }}</strong> product(s)</div>
-    <a href="{% url 'inventory:create' %}" class="btn btn-navy btn-sm">
-      <i class="bi bi-plus-lg me-1"></i>Add Product
-    </a>
+<div class="panel">
+  <div class="panel-header">
+    <div class="summary-strip">
+      <span><strong>{{ total_count|intcomma }}</strong> SKUs</span>
+      <span><strong>{{ summary.total_units|intcomma }}</strong> Total Units</span>
+      <span><strong>${{ summary.total_value|floatformat:0|intcomma }}</strong> Est. Value</span>
+      {% if summary.low_count %}<span class="text-warning"><strong>{{ summary.low_count }}</strong> Low Stock</span>{% endif %}
+      {% if summary.out_count %}<span class="text-danger"><strong>{{ summary.out_count }}</strong> Out of Stock</span>{% endif %}
+    </div>
   </div>
 
   {% if products %}
     <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
+      <table class="table data-table align-middle">
         <thead>
           <tr>
-            <th>SKU</th>
             <th>Product Name</th>
+            <th>SKU</th>
             <th>Category</th>
-            <th>Stock</th>
-            <th>Reorder</th>
-            <th>Unit Price</th>
-            <th>Avg Demand/Day</th>
             <th>Supplier</th>
+            <th class="text-end">Current Stock</th>
+            <th class="text-end">Reorder Level</th>
             <th>Status</th>
             <th class="text-end">Actions</th>
           </tr>
@@ -73,37 +92,40 @@
         <tbody>
           {% for product in products %}
             <tr>
-              <td class="fw-semibold small">{{ product.sku }}</td>
               <td>
-                <a href="{% url 'inventory:detail' product.pk %}" class="text-decoration-none fw-semibold">{{ product.name }}</a>
-                {% if product.is_demo %}<span class="demo-pill ms-1">Demo</span>{% endif %}
+                <a href="{% url 'inventory:detail' product.pk %}" class="cell-primary text-decoration-none">
+                  {{ product.name }}
+                </a>
+                {% if product.is_demo %}<span class="demo-tag ms-1">Demo</span>{% endif %}
               </td>
-              <td><span class="badge bg-light text-dark border">{{ product.category }}</span></td>
-              <td class="fw-semibold">{{ product.current_stock|intcomma }}</td>
-              <td class="text-muted">{{ product.reorder_level|intcomma }}</td>
-              <td>${{ product.unit_price|floatformat:2 }}</td>
-              <td>{{ product.average_daily_demand }}</td>
-              <td class="small">
-                <a href="{% url 'suppliers:detail' product.supplier.pk %}" class="text-decoration-none">{{ product.supplier.name }}</a>
-                <div class="text-muted">{{ product.supplier_lead_time_days }}d lead</div>
-              </td>
+              <td class="cell-secondary tabular-nums fw-medium">{{ product.sku }}</td>
+              <td><span class="status-badge status-neutral">{{ product.category }}</span></td>
               <td>
-                <span class="badge bg-{{ product.stock_status_badge }}">{{ product.stock_status }}</span>
+                <a href="{% url 'suppliers:detail' product.supplier.pk %}" class="text-decoration-none text-dark">{{ product.supplier.name }}</a>
+                <div class="cell-secondary">{{ product.supplier_lead_time_days }}d lead time</div>
+              </td>
+              <td class="text-end fw-semibold tabular-nums">{{ product.current_stock|intcomma }}</td>
+              <td class="text-end text-muted tabular-nums">{{ product.reorder_level|intcomma }}</td>
+              <td>
+                <span class="status-badge status-{{ product.stock_status_badge }}">{{ product.stock_status }}</span>
               </td>
               <td class="text-end text-nowrap">
-                <a href="{% url 'inventory:detail' product.pk %}" class="btn btn-outline-secondary btn-sm" title="View"><i class="bi bi-eye"></i></a>
-                <a href="{% url 'inventory:update' product.pk %}" class="btn btn-outline-primary btn-sm" title="Edit"><i class="bi bi-pencil"></i></a>
-                <a href="{% url 'inventory:delete' product.pk %}" class="btn btn-outline-danger btn-sm" title="Delete"><i class="bi bi-trash"></i></a>
+                <a href="{% url 'inventory:detail' product.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2" title="View details"><i class="bi bi-eye"></i></a>
+                <a href="{% url 'inventory:update' product.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Edit product"><i class="bi bi-pencil"></i></a>
+                <a href="{% url 'inventory:delete' product.pk %}" class="btn btn-outline-danger btn-sm py-0 px-2" title="Delete product"><i class="bi bi-trash"></i></a>
               </td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
+    {% include "includes/pagination.html" %}
   {% else %}
-    <div class="text-center py-5 text-muted">
-      <p class="mb-2">No products match your filter criteria.</p>
-      <a href="{% url 'inventory:create' %}" class="btn btn-navy btn-sm">Add First Product</a>
+    <div class="empty-state">
+      <i class="bi bi-box-seam"></i>
+      <h2 class="h6 fw-bold text-dark mb-1">No Matching Products</h2>
+      <p class="small mb-3">Try adjusting your search or filter criteria, or add a new product to the catalog.</p>
+      <a href="{% url 'inventory:create' %}" class="btn btn-primary-ss btn-sm">Add Product</a>
     </div>
   {% endif %}
 </div>

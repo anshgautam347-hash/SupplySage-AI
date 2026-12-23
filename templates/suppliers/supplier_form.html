@@ -1,59 +1,74 @@
 {% extends "base.html" %}
 {% block title %}{% if is_edit %}Edit {{ supplier.name }}{% else %}Add Supplier{% endif %}{% endblock %}
-{% block page_title %}{% if is_edit %}Edit Supplier{% else %}Add New Supplier{% endif %}{% endblock %}
-{% block page_subtitle %}Vendor contact details, baseline delivery time, and reliability rating{% endblock %}
+{% block breadcrumbs %}
+  <div class="app-breadcrumb">
+    <a href="{% url 'suppliers:list' %}">Suppliers</a>
+    <span>/</span>
+    <span>{% if is_edit %}Edit{% else %}New Supplier{% endif %}</span>
+  </div>
+{% endblock %}
+{% block page_title %}{% if is_edit %}Edit Supplier{% else %}Add Supplier{% endif %}{% endblock %}
+{% block page_subtitle %}Vendor contact details, delivery lead time, and operational reliability score{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
   <div class="col-lg-8">
-    <div class="surface-card p-4">
-      <form method="post" novalidate>
-        {% csrf_token %}
-        <div class="row g-3">
-          <div class="col-md-6">
-            <label class="form-label small fw-semibold">{{ form.name.label }}</label>
-            {{ form.name }}
-            {% for err in form.name.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-          <div class="col-md-6">
-            <label class="form-label small fw-semibold">{{ form.contact_person.label }}</label>
-            {{ form.contact_person }}
-            {% for err in form.contact_person.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-          <div class="col-md-6">
-            <label class="form-label small fw-semibold">{{ form.email.label }}</label>
-            {{ form.email }}
-            {% for err in form.email.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-          <div class="col-md-6">
-            <label class="form-label small fw-semibold">{{ form.phone.label }}</label>
-            {{ form.phone }}
-            {% for err in form.phone.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-          <div class="col-md-4">
-            <label class="form-label small fw-semibold">{{ form.location.label }}</label>
-            {{ form.location }}
-            {% for err in form.location.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-          <div class="col-md-4">
-            <label class="form-label small fw-semibold">{{ form.average_delivery_time.label }} (Days)</label>
-            {{ form.average_delivery_time }}
-            {% for err in form.average_delivery_time.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-          <div class="col-md-4">
-            <label class="form-label small fw-semibold">{{ form.reliability_score.label }} (0-100)</label>
-            {{ form.reliability_score }}
-            {% for err in form.reliability_score.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-        </div>
+    <div class="panel">
+      <div class="panel-body p-4">
+        <form method="post" novalidate>
+          {% csrf_token %}
 
-        <div class="d-flex justify-content-end gap-2 mt-4">
-          <a href="{% url 'suppliers:list' %}" class="btn btn-outline-secondary">Cancel</a>
-          <button type="submit" class="btn btn-navy">
-            {% if is_edit %}Save Changes{% else %}Create Supplier{% endif %}
-          </button>
-        </div>
-      </form>
+          <div class="form-section-title">Organization &amp; Contact</div>
+          <div class="row g-3 mb-4">
+            <div class="col-md-6">
+              <label for="{{ form.name.id_for_label }}" class="form-label">{{ form.name.label }} <span class="text-danger">*</span></label>
+              {{ form.name }}
+              {% for err in form.name.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+            <div class="col-md-6">
+              <label for="{{ form.contact_person.id_for_label }}" class="form-label">{{ form.contact_person.label }} <span class="text-danger">*</span></label>
+              {{ form.contact_person }}
+              {% for err in form.contact_person.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+            <div class="col-md-6">
+              <label for="{{ form.email.id_for_label }}" class="form-label">{{ form.email.label }} <span class="text-danger">*</span></label>
+              {{ form.email }}
+              {% for err in form.email.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+            <div class="col-md-6">
+              <label for="{{ form.phone.id_for_label }}" class="form-label">{{ form.phone.label }} <span class="text-danger">*</span></label>
+              {{ form.phone }}
+              {% for err in form.phone.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+            <div class="col-12">
+              <label for="{{ form.location.id_for_label }}" class="form-label">{{ form.location.label }} <span class="text-danger">*</span></label>
+              {{ form.location }}
+              {% for err in form.location.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+          </div>
+
+          <div class="form-section-title">Delivery Performance</div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label for="{{ form.average_delivery_time.id_for_label }}" class="form-label">Average Delivery Time (Days) <span class="text-danger">*</span></label>
+              {{ form.average_delivery_time }}
+              {% for err in form.average_delivery_time.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+            <div class="col-md-6">
+              <label for="{{ form.reliability_score.id_for_label }}" class="form-label">Reliability Score (0&ndash;100) <span class="text-danger">*</span></label>
+              {{ form.reliability_score }}
+              {% for err in form.reliability_score.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-end gap-2 border-top pt-3 mt-4">
+            <a href="{% if is_edit %}{% url 'suppliers:detail' supplier.pk %}{% else %}{% url 'suppliers:list' %}{% endif %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+            <button type="submit" class="btn btn-primary-ss btn-sm">
+              {% if is_edit %}Save Changes{% else %}Create Supplier{% endif %}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 </div>

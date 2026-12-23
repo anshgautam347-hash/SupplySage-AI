@@ -1,39 +1,48 @@
 <div class="sidebar-brand">
-  <div class="sidebar-brand-title">
-    <span class="sidebar-brand-badge">SS</span>
-    <span>SupplySage AI</span>
+  <span class="sidebar-logo" aria-hidden="true">SS</span>
+  <div class="sidebar-brand-text">
+    <div class="sidebar-brand-name">SupplySage AI</div>
+    <div class="sidebar-brand-sub">Supply Intelligence</div>
   </div>
-  <div class="sidebar-tagline">Predict. Prevent. Optimize.</div>
 </div>
 
 <nav class="sidebar-nav nav flex-column" aria-label="Primary Navigation">
-  <a class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}" href="{% url 'dashboard:index' %}">
-    <i class="bi bi-speedometer2"></i>
-    <span>Dashboard</span>
+  <div class="sidebar-section-label">Operations</div>
+  <a class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}" href="{% url 'dashboard:index' %}" title="Dashboard">
+    <i class="bi bi-grid-1x2"></i>
+    <span class="nav-label">Dashboard</span>
   </a>
-  <a class="nav-link {% if active_nav == 'inventory' %}active{% endif %}" href="{% url 'inventory:list' %}">
+  <a class="nav-link {% if active_nav == 'inventory' %}active{% endif %}" href="{% url 'inventory:list' %}" title="Inventory">
     <i class="bi bi-box-seam"></i>
-    <span>Inventory</span>
+    <span class="nav-label">Inventory</span>
   </a>
-  <a class="nav-link {% if active_nav == 'suppliers' %}active{% endif %}" href="{% url 'suppliers:list' %}">
+  <a class="nav-link {% if active_nav == 'suppliers' %}active{% endif %}" href="{% url 'suppliers:list' %}" title="Suppliers">
     <i class="bi bi-truck"></i>
-    <span>Suppliers</span>
+    <span class="nav-label">Suppliers</span>
   </a>
-  <a class="nav-link {% if active_nav == 'forecasting' %}active{% endif %}" href="{% url 'forecasting:overview' %}">
+
+  <div class="sidebar-section-label mt-2">Analytics</div>
+  <a class="nav-link {% if active_nav == 'forecasting' %}active{% endif %}" href="{% url 'forecasting:overview' %}" title="Demand Forecast">
     <i class="bi bi-graph-up-arrow"></i>
-    <span>Demand Forecast</span>
+    <span class="nav-label">Demand Forecast</span>
   </a>
-  <a class="nav-link {% if active_nav == 'risk' %}active{% endif %}" href="{% url 'risk_management:analysis' %}">
+  <a class="nav-link {% if active_nav == 'risk' %}active{% endif %}" href="{% url 'risk_management:analysis' %}" title="Risk Analysis">
     <i class="bi bi-shield-exclamation"></i>
-    <span>Risk Analysis</span>
+    <span class="nav-label">Risk Analysis</span>
   </a>
-  <a class="nav-link {% if active_nav == 'simulation' %}active{% endif %}" href="{% url 'simulation:simulator' %}">
-    <i class="bi bi-sliders"></i>
-    <span>Scenario Simulator</span>
+  <a class="nav-link {% if active_nav == 'simulation' %}active{% endif %}" href="{% url 'simulation:simulator' %}" title="Scenario Simulator">
+    <i class="bi bi-sliders2"></i>
+    <span class="nav-label">Scenario Simulator</span>
+  </a>
+
+  <div class="sidebar-section-label mt-2">Assistant</div>
+  <a class="nav-link {% if active_nav == 'ai_copilot' %}active{% endif %}" href="{% url 'ai_copilot:index' %}" title="AI Copilot">
+    <i class="bi bi-chat-square-text"></i>
+    <span class="nav-label">AI Copilot</span>
   </a>
 </nav>
 
 <div class="sidebar-footer">
-  <div class="fw-semibold text-light mb-1">Decision-Support Only</div>
-  <div>No automated procurement or ordering is performed.</div>
+  <div class="fw-semibold text-light">Decision-Support Mode</div>
+  <div>Advisory insights only. No automated orders.</div>
 </div>

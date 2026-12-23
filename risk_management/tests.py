@@ -91,7 +91,8 @@ class RiskDetectionTests(TestCase):
     def test_risk_analysis_view(self):
         resp = self.client.get(reverse("risk_management:analysis"))
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Inventory Risk Detection")
+        self.assertContains(resp, "Risk Analysis")
+        self.assertContains(resp, "Grouped Recommendations")
 
 
 class FinancialImpactAndRecommendationsTests(TestCase):

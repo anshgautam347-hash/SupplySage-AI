@@ -1,16 +1,27 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, ProtectedError, Q
+from django.core.paginator import Paginator
+from django.db.models import Avg, Count, ProtectedError, Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import SupplierForm
 from .models import Supplier
 
+SUPPLIER_SORT_OPTIONS = {
+    "name": "name",
+    "reliability_desc": "-reliability_score",
+    "reliability_asc": "reliability_score",
+    "lead_asc": "average_delivery_time",
+    "lead_desc": "-average_delivery_time",
+    "products_desc": "-product_count",
+}
+
 
 def supplier_list(request):
-    """Display searchable list of suppliers and delivery reliability metrics."""
+    """Display paginated searchable list of suppliers with sorting and reliability tiers."""
     query = request.GET.get("q", "").strip()
     tier = request.GET.get("tier", "").strip()
+    sort_key = request.GET.get("sort", "name").strip()
 
     suppliers = Supplier.objects.annotate(product_count=Count("products"))
     if query:
@@ -27,13 +38,39 @@ def supplier_list(request):
     elif tier == "watch":
         suppliers = suppliers.filter(reliability_score__lt=75)
 
+    order_by = SUPPLIER_SORT_OPTIONS.get(sort_key, "name")
+    suppliers = suppliers.order_by(order_by)
+
+    stats = suppliers.aggregate(
+        avg_reliability=Avg("reliability_score"),
+        avg_lead=Avg("average_delivery_time"),
+    )
+    total_count = suppliers.count()
+    watch_count = suppliers.filter(reliability_score__lt=75).count()
+
+    paginator = Paginator(suppliers, 12)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    query_params = request.GET.copy()
+    query_params.pop("page", None)
+    base_querystring = query_params.urlencode()
+
     return render(
         request,
         "suppliers/supplier_list.html",
         {
-            "suppliers": suppliers,
+            "suppliers": page_obj,
+            "page_obj": page_obj,
+            "total_count": total_count,
+            "summary": {
+                "avg_reliability": stats["avg_reliability"] or 0,
+                "avg_lead": stats["avg_lead"] or 0,
+                "watch_count": watch_count,
+            },
             "query": query,
             "tier": tier,
+            "selected_sort": sort_key if sort_key in SUPPLIER_SORT_OPTIONS else "name",
+            "base_querystring": base_querystring,
             "active_nav": "suppliers",
         },
     )

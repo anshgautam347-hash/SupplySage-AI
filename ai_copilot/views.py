@@ -1,11 +1,45 @@
 ﻿import json
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
+from django.shortcuts import render
 from django.views.decorators.http import require_POST
 
 from ai_copilot.orchestrator import answer
 from ai_copilot.resolver import AmbiguousProductError, ProductNotFoundError
+from inventory.models import Product
+
+
+def copilot_index(request):
+    """Render the integrated AI Copilot chat interface."""
+    sample_products = list(Product.objects.order_by("name").values_list("name", "sku")[:4])
+    suggestions = []
+    if sample_products:
+        first_name, first_sku = sample_products[0]
+        suggestions.append(f"Explain the inventory risk for {first_name} ({first_sku})")
+        suggestions.append(
+            f"Simulate a 30% demand increase and 7 day supplier delay for {first_sku} over 30 days"
+        )
+        if len(sample_products) > 1:
+            second_name, second_sku = sample_products[1]
+            suggestions.append(f"What is the stockout risk for {second_name}?")
+            suggestions.append(
+                f"What happens to {second_sku} if demand rises 25% for 45 days?"
+            )
+
+    gemini_configured = bool(
+        getattr(settings, "GEMINI_API_KEY", "") and getattr(settings, "GEMINI_MODEL", "")
+    )
+    return render(
+        request,
+        "ai_copilot/index.html",
+        {
+            "suggestions": suggestions,
+            "gemini_configured": gemini_configured,
+            "active_nav": "ai_copilot",
+        },
+    )
 
 
 @login_required

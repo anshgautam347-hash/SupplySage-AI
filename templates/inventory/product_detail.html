@@ -1,118 +1,146 @@
 {% extends "base.html" %}
 {% load humanize %}
 {% block title %}{{ product.name }}{% endblock %}
+{% block breadcrumbs %}
+  <div class="app-breadcrumb">
+    <a href="{% url 'inventory:list' %}">Inventory</a>
+    <span>/</span>
+    <span>{{ product.sku }}</span>
+  </div>
+{% endblock %}
 {% block page_title %}{{ product.name }}{% endblock %}
-{% block page_subtitle %}SKU: {{ product.sku }} &middot; Category: {{ product.category }}{% endblock %}
+{% block page_subtitle %}{{ product.sku }} &middot; {{ product.category }}{% endblock %}
+
+{% block page_actions %}
+  <a href="{% url 'simulation:simulator' %}?product={{ product.pk }}&demand_increase_pct=25&supplier_delay_days=5&duration_days=30" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-sliders2 me-1"></i>Simulate
+  </a>
+  <a href="{% url 'inventory:update' product.pk %}" class="btn btn-primary-ss btn-sm">
+    <i class="bi bi-pencil me-1"></i>Edit Product
+  </a>
+{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <a href="{% url 'inventory:list' %}" class="btn btn-outline-secondary btn-sm">
-    <i class="bi bi-arrow-left me-1"></i>Back to Inventory
-  </a>
-  <div class="d-flex flex-wrap gap-2">
-    <a href="{% url 'forecasting:overview' %}?product={{ product.pk }}" class="btn btn-outline-primary btn-sm">
-      <i class="bi bi-graph-up-arrow me-1"></i>View Forecast ({{ demand_count }} records)
-    </a>
-    <a href="{% url 'simulation:simulator' %}?product={{ product.pk }}&demand_increase_pct=25&supplier_delay_days=5&duration_days=30" class="btn btn-outline-secondary btn-sm">
-      <i class="bi bi-sliders me-1"></i>Run Simulation
-    </a>
-    <a href="{% url 'inventory:update' product.pk %}" class="btn btn-navy btn-sm">
-      <i class="bi bi-pencil me-1"></i>Edit Product
-    </a>
-    <a href="{% url 'inventory:delete' product.pk %}" class="btn btn-outline-danger btn-sm">
-      <i class="bi bi-trash me-1"></i>Delete
-    </a>
-  </div>
-</div>
-
-<div class="row g-3 mb-4">
-  <div class="col-lg-6">
-    <div class="surface-card p-3 h-100">
-      <h2 class="h6 fw-bold mb-3">Product Specifications</h2>
-      <table class="table table-sm mb-0">
-        <tbody>
-          <tr><th class="text-muted">SKU</th><td class="fw-semibold">{{ product.sku }}</td></tr>
-          <tr><th class="text-muted">Category</th><td>{{ product.category }}</td></tr>
-          <tr>
-            <th class="text-muted">Current Stock</th>
-            <td>
-              <span class="fw-bold">{{ product.current_stock|intcomma }}</span> units
-              <span class="badge bg-{{ product.stock_status_badge }} ms-2">{{ product.stock_status }}</span>
-            </td>
-          </tr>
-          <tr><th class="text-muted">Reorder Level</th><td>{{ product.reorder_level|intcomma }} units</td></tr>
-          <tr><th class="text-muted">Unit Price</th><td>${{ product.unit_price|floatformat:2 }}</td></tr>
-          <tr><th class="text-muted">Estimated Stock Value</th><td class="fw-semibold">${{ product.stock_value|floatformat:2|intcomma }}</td></tr>
-          <tr><th class="text-muted">Avg Daily Demand</th><td>{{ product.average_daily_demand }} units/day</td></tr>
-          <tr>
-            <th class="text-muted">Supplier</th>
-            <td><a href="{% url 'suppliers:detail' product.supplier.pk %}">{{ product.supplier.name }}</a> (Reliability: {{ product.supplier.reliability_score }}%)</td>
-          </tr>
-          <tr><th class="text-muted">Lead Time</th><td>{{ product.supplier_lead_time_days }} days</td></tr>
-          <tr><th class="text-muted">Created / Updated</th><td class="small text-muted">{{ product.created_at|date:"Y-m-d H:i" }} / {{ product.updated_at|date:"Y-m-d H:i" }}</td></tr>
-        </tbody>
-      </table>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Current Stock</div>
+      <div class="kpi-value">{{ product.current_stock|intcomma }}</div>
+      <div class="kpi-meta"><span class="status-badge status-{{ product.stock_status_badge }}">{{ product.stock_status }}</span></div>
     </div>
   </div>
-
-  <div class="col-lg-6">
-    <div class="surface-card p-3 h-100">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <h2 class="h6 fw-bold mb-0">Heuristic Risk Evaluation</h2>
-        <span class="badge bg-{{ risk.badge_class }}">{{ risk.risk_level }} Risk</span>
-      </div>
-      <div class="row g-2 my-2">
-        <div class="col-4">
-          <div class="p-2 bg-light rounded border text-center">
-            <div class="small text-muted">Est. Days Cover</div>
-            <div class="fw-bold">
-              {% if risk.days_of_inventory_remaining is not None %}
-                {{ risk.days_of_inventory_remaining }}d
-              {% else %}
-                N/A
-              {% endif %}
-            </div>
-          </div>
-        </div>
-        <div class="col-4">
-          <div class="p-2 bg-light rounded border text-center">
-            <div class="small text-muted">Effective Demand</div>
-            <div class="fw-bold">{{ risk.effective_daily_demand }}/day</div>
-          </div>
-        </div>
-        <div class="col-4">
-          <div class="p-2 bg-light rounded border text-center">
-            <div class="small text-muted">Lead-Time Demand</div>
-            <div class="fw-bold">{{ risk.lead_time_demand }}</div>
-          </div>
-        </div>
-      </div>
-
-      <p class="small mb-2"><strong>Rationale:</strong> {{ risk.explanation }}</p>
-      <div class="small fw-semibold mb-1">Suggested Decision-Support Actions:</div>
-      <ul class="small mb-2">
-        {% for act in risk.suggested_actions %}
-          <li>{{ act }}</li>
-        {% endfor %}
-      </ul>
-      <div class="small text-muted border-top pt-2">
-        Note: Heuristic classification for operational review; not a statistical probability or automated order.
-      </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Reorder Level</div>
+      <div class="kpi-value">{{ product.reorder_level|intcomma }}</div>
+      <div class="kpi-meta">Lead-time demand: {{ risk.lead_time_demand }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Est. Stock Value</div>
+      <div class="kpi-value">${{ product.stock_value|floatformat:2|intcomma }}</div>
+      <div class="kpi-meta">${{ product.unit_price|floatformat:2 }} / unit</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Est. Cover</div>
+      <div class="kpi-value">{% if risk.days_of_inventory_remaining is not None %}{{ risk.days_of_inventory_remaining }}d{% else %}&mdash;{% endif %}</div>
+      <div class="kpi-meta">{{ risk.effective_daily_demand }}/day effective demand</div>
     </div>
   </div>
 </div>
 
-<div class="surface-card p-3">
-  <h2 class="h6 fw-bold mb-3">Recent Product Activity</h2>
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    <div class="panel h-100">
+      <div class="panel-header">
+        <h2 class="panel-title">Product &amp; Supplier Details</h2>
+        <a href="{% url 'forecasting:overview' %}?product={{ product.pk }}" class="small fw-medium">View Forecast ({{ demand_count }} records) &rarr;</a>
+      </div>
+      <div class="panel-body">
+        <div class="spec-list">
+          <div>
+            <div class="spec-label">SKU</div>
+            <div class="spec-value tabular-nums">{{ product.sku }}</div>
+          </div>
+          <div>
+            <div class="spec-label">Category</div>
+            <div class="spec-value">{{ product.category }}</div>
+          </div>
+          <div>
+            <div class="spec-label">Avg Daily Demand</div>
+            <div class="spec-value tabular-nums">{{ product.average_daily_demand }} units/day</div>
+          </div>
+          <div>
+            <div class="spec-label">Supplier Lead Time</div>
+            <div class="spec-value tabular-nums">{{ product.supplier_lead_time_days }} days</div>
+          </div>
+          <div>
+            <div class="spec-label">Supplier</div>
+            <div class="spec-value"><a href="{% url 'suppliers:detail' product.supplier.pk %}">{{ product.supplier.name }}</a></div>
+          </div>
+          <div>
+            <div class="spec-label">Supplier Reliability</div>
+            <div class="spec-value tabular-nums">{{ product.supplier.reliability_score }}% ({{ product.supplier.reliability_tier }})</div>
+          </div>
+          <div>
+            <div class="spec-label">Created</div>
+            <div class="cell-secondary tabular-nums">{{ product.created_at|date:"Y-m-d H:i" }}</div>
+          </div>
+          <div>
+            <div class="spec-label">Last Updated</div>
+            <div class="cell-secondary tabular-nums">{{ product.updated_at|date:"Y-m-d H:i" }}</div>
+          </div>
+        </div>
+        <div class="d-flex justify-content-end gap-2 border-top pt-3 mt-3">
+          <a href="{% url 'inventory:list' %}" class="btn btn-outline-secondary btn-sm">Back to Inventory</a>
+          <a href="{% url 'inventory:delete' product.pk %}" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Delete</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="panel h-100">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Operational Risk Assessment</h2>
+          <p class="panel-subtitle">Rule-based heuristic evaluation</p>
+        </div>
+        <span class="status-badge status-{{ risk.badge_class }}">{{ risk.risk_level }} Risk</span>
+      </div>
+      <div class="panel-body">
+        <p class="small mb-2"><strong>Rationale:</strong> {{ risk.explanation }}</p>
+        <div class="small fw-semibold text-secondary mb-1">Suggested Review Actions</div>
+        <ul class="small text-secondary mb-3 ps-3">
+          {% for act in risk.suggested_actions %}
+            <li>{{ act }}</li>
+          {% endfor %}
+        </ul>
+        <div class="notice-bar">
+          Heuristic assessment for operational planning only; not a statistically validated probability or automated order.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-header">
+    <h2 class="panel-title">Historical Activity</h2>
+    <span class="cell-secondary">Latest 10 logged events</span>
+  </div>
   {% if activities %}
     <div class="table-responsive">
-      <table class="table table-sm mb-0">
+      <table class="table data-table align-middle">
         <thead>
           <tr>
-            <th>Date</th>
+            <th>Timestamp</th>
             <th>Action</th>
-            <th>Delta</th>
-            <th>Stock After</th>
+            <th class="text-end">Delta</th>
+            <th class="text-end">Stock After</th>
             <th>User</th>
             <th>Notes</th>
           </tr>
@@ -120,19 +148,21 @@
         <tbody>
           {% for act in activities %}
             <tr>
-              <td class="small text-muted">{{ act.created_at|date:"Y-m-d H:i" }}</td>
-              <td>{{ act.get_action_display }}</td>
-              <td>{% if act.quantity_delta != 0 %}{{ act.quantity_delta|stringformat:"+d" }}{% else %}&mdash;{% endif %}</td>
-              <td>{{ act.stock_after }}</td>
-              <td class="small">{{ act.performed_by.username|default:"System" }}</td>
-              <td class="small text-muted">{{ act.notes }}</td>
+              <td class="cell-secondary tabular-nums">{{ act.created_at|date:"Y-m-d H:i" }}</td>
+              <td><span class="status-badge status-neutral">{{ act.get_action_display }}</span></td>
+              <td class="text-end tabular-nums fw-semibold {% if act.quantity_delta > 0 %}text-success{% elif act.quantity_delta < 0 %}text-danger{% endif %}">
+                {% if act.quantity_delta != 0 %}{{ act.quantity_delta|stringformat:"+d" }}{% else %}&mdash;{% endif %}
+              </td>
+              <td class="text-end tabular-nums">{{ act.stock_after|intcomma }}</td>
+              <td class="cell-secondary">{{ act.performed_by.username|default:"System" }}</td>
+              <td class="cell-secondary">{{ act.notes|default:"—" }}</td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   {% else %}
-    <div class="small text-muted">No activity recorded for this product.</div>
+    <div class="empty-state py-3"><i class="bi bi-clock-history"></i><span class="small">No activity recorded for this product.</span></div>
   {% endif %}
 </div>
 {% endblock %}

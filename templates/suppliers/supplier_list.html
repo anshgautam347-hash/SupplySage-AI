@@ -1,50 +1,69 @@
 {% extends "base.html" %}
 {% block title %}Suppliers{% endblock %}
-{% block page_title %}Supplier Directory{% endblock %}
-{% block page_subtitle %}Manage vendor contacts, delivery lead times, and reliability ratings{% endblock %}
+{% block page_title %}Supplier Management{% endblock %}
+{% block page_subtitle %}Vendor directory, lead times, reliability tiers, and linked inventory products{% endblock %}
+
+{% block page_actions %}
+  <a href="{% url 'suppliers:create' %}" class="btn btn-primary-ss btn-sm d-inline-flex align-items-center gap-1">
+    <i class="bi bi-plus-lg"></i><span>Add Supplier</span>
+  </a>
+{% endblock %}
 
 {% block content %}
-<div class="surface-card p-3 mb-3">
+<div class="filter-bar">
   <form method="get" class="row g-2 align-items-end">
-    <div class="col-md-5">
-      <label class="form-label small fw-semibold mb-1">Search Suppliers</label>
-      <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Name, contact, location, or email...">
+    <div class="col-12 col-md-5">
+      <label class="form-label small mb-1">Search Suppliers</label>
+      <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Name, contact, email, or location...">
     </div>
-    <div class="col-md-4">
-      <label class="form-label small fw-semibold mb-1">Reliability Tier</label>
+    <div class="col-6 col-md-3">
+      <label class="form-label small mb-1">Reliability Tier</label>
       <select name="tier" class="form-select form-select-sm">
         <option value="">All Tiers</option>
         <option value="high" {% if tier == "high" %}selected{% endif %}>High (&ge; 90%)</option>
-        <option value="moderate" {% if tier == "moderate" %}selected{% endif %}>Moderate (75% &ndash; 89%)</option>
+        <option value="moderate" {% if tier == "moderate" %}selected{% endif %}>Moderate (75%&ndash;89%)</option>
         <option value="watch" {% if tier == "watch" %}selected{% endif %}>Watch (&lt; 75%)</option>
       </select>
     </div>
-    <div class="col-md-3 d-flex gap-2">
-      <button type="submit" class="btn btn-navy btn-sm flex-grow-1">Filter</button>
-      <a href="{% url 'suppliers:list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+    <div class="col-6 col-md-2">
+      <label class="form-label small mb-1">Sort By</label>
+      <select name="sort" class="form-select form-select-sm">
+        <option value="name" {% if selected_sort == "name" %}selected{% endif %}>Name (A&ndash;Z)</option>
+        <option value="reliability_desc" {% if selected_sort == "reliability_desc" %}selected{% endif %}>Reliability (High&ndash;Low)</option>
+        <option value="reliability_asc" {% if selected_sort == "reliability_asc" %}selected{% endif %}>Reliability (Low&ndash;High)</option>
+        <option value="lead_asc" {% if selected_sort == "lead_asc" %}selected{% endif %}>Lead Time (Shortest)</option>
+        <option value="lead_desc" {% if selected_sort == "lead_desc" %}selected{% endif %}>Lead Time (Longest)</option>
+        <option value="products_desc" {% if selected_sort == "products_desc" %}selected{% endif %}>Linked SKUs</option>
+      </select>
+    </div>
+    <div class="col-12 col-md-2 d-flex gap-1">
+      <button type="submit" class="btn btn-primary-ss btn-sm flex-grow-1">Apply</button>
+      <a href="{% url 'suppliers:list' %}" class="btn btn-outline-secondary btn-sm" title="Reset filters"><i class="bi bi-arrow-counterclockwise"></i></a>
     </div>
   </form>
 </div>
 
-<div class="surface-card p-3">
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <div class="small text-muted">Showing <strong>{{ suppliers|length }}</strong> supplier(s)</div>
-    <a href="{% url 'suppliers:create' %}" class="btn btn-navy btn-sm">
-      <i class="bi bi-plus-lg me-1"></i>Add Supplier
-    </a>
+<div class="panel">
+  <div class="panel-header">
+    <div class="summary-strip">
+      <span><strong>{{ total_count }}</strong> Suppliers</span>
+      <span>Avg Reliability: <strong>{{ summary.avg_reliability|floatformat:1 }}%</strong></span>
+      <span>Avg Lead Time: <strong>{{ summary.avg_lead|floatformat:1 }}d</strong></span>
+      {% if summary.watch_count %}<span class="text-danger"><strong>{{ summary.watch_count }}</strong> Watch Tier</span>{% endif %}
+    </div>
   </div>
 
   {% if suppliers %}
     <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
+      <table class="table data-table align-middle">
         <thead>
           <tr>
-            <th>Supplier Name</th>
+            <th>Supplier</th>
             <th>Contact</th>
             <th>Location</th>
-            <th>Avg Delivery</th>
+            <th class="text-end">Lead Time</th>
             <th>Reliability</th>
-            <th>Linked SKUs</th>
+            <th class="text-end">Linked SKUs</th>
             <th class="text-end">Actions</th>
           </tr>
         </thead>
@@ -52,36 +71,41 @@
           {% for supplier in suppliers %}
             <tr>
               <td>
-                <a href="{% url 'suppliers:detail' supplier.pk %}" class="fw-semibold text-decoration-none">{{ supplier.name }}</a>
-                {% if supplier.is_demo %}<span class="demo-pill ms-1">Demo</span>{% endif %}
+                <a href="{% url 'suppliers:detail' supplier.pk %}" class="cell-primary text-decoration-none">
+                  {{ supplier.name }}
+                </a>
+                {% if supplier.is_demo %}<span class="demo-tag ms-1">Demo</span>{% endif %}
               </td>
-              <td class="small">
-                <div>{{ supplier.contact_person }}</div>
-                <div class="text-muted">{{ supplier.email }}</div>
-              </td>
-              <td>{{ supplier.location }}</td>
-              <td>{{ supplier.average_delivery_time }} days</td>
               <td>
-                <span class="fw-semibold">{{ supplier.reliability_score }}%</span>
-                <span class="badge {% if supplier.reliability_tier == 'High' %}bg-success{% elif supplier.reliability_tier == 'Moderate' %}bg-warning text-dark{% else %}bg-danger{% endif %} ms-1">
+                <div class="small fw-medium">{{ supplier.contact_person }}</div>
+                <div class="cell-secondary">{{ supplier.email }}</div>
+              </td>
+              <td class="cell-secondary">{{ supplier.location }}</td>
+              <td class="text-end tabular-nums">{{ supplier.average_delivery_time }}d</td>
+              <td>
+                <span class="fw-semibold tabular-nums me-1">{{ supplier.reliability_score }}%</span>
+                <span class="status-badge {% if supplier.reliability_tier == 'High' %}status-success{% elif supplier.reliability_tier == 'Moderate' %}status-warning{% else %}status-danger{% endif %}">
                   {{ supplier.reliability_tier }}
                 </span>
               </td>
-              <td>{{ supplier.product_count }}</td>
+              <td class="text-end tabular-nums fw-medium">{{ supplier.product_count }}</td>
               <td class="text-end text-nowrap">
-                <a href="{% url 'suppliers:detail' supplier.pk %}" class="btn btn-outline-secondary btn-sm" title="View"><i class="bi bi-eye"></i></a>
-                <a href="{% url 'suppliers:update' supplier.pk %}" class="btn btn-outline-primary btn-sm" title="Edit"><i class="bi bi-pencil"></i></a>
-                <a href="{% url 'suppliers:delete' supplier.pk %}" class="btn btn-outline-danger btn-sm" title="Delete"><i class="bi bi-trash"></i></a>
+                <a href="{% url 'suppliers:detail' supplier.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2" title="View"><i class="bi bi-eye"></i></a>
+                <a href="{% url 'suppliers:update' supplier.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Edit"><i class="bi bi-pencil"></i></a>
+                <a href="{% url 'suppliers:delete' supplier.pk %}" class="btn btn-outline-danger btn-sm py-0 px-2" title="Delete"><i class="bi bi-trash"></i></a>
               </td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
+    {% include "includes/pagination.html" %}
   {% else %}
-    <div class="text-center py-5 text-muted">
-      <p class="mb-2">No suppliers found.</p>
-      <a href="{% url 'suppliers:create' %}" class="btn btn-navy btn-sm">Add First Supplier</a>
+    <div class="empty-state">
+      <i class="bi bi-truck"></i>
+      <h2 class="h6 fw-bold text-dark mb-1">No Suppliers Found</h2>
+      <p class="small mb-3">Adjust your search filters or register a new supplier.</p>
+      <a href="{% url 'suppliers:create' %}" class="btn btn-primary-ss btn-sm">Add Supplier</a>
     </div>
   {% endif %}
 </div>

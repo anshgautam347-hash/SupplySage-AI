@@ -1,73 +1,94 @@
 {% extends "base.html" %}
 {% block title %}{% if is_edit %}Edit {{ product.name }}{% else %}Add Product{% endif %}{% endblock %}
-{% block page_title %}{% if is_edit %}Edit Product{% else %}Add Inventory Product{% endif %}{% endblock %}
-{% block page_subtitle %}Maintain accurate SKU, stock, demand, and supplier lead-time data{% endblock %}
+{% block breadcrumbs %}
+  <div class="app-breadcrumb">
+    <a href="{% url 'inventory:list' %}">Inventory</a>
+    <span>/</span>
+    <span>{% if is_edit %}Edit {{ product.sku }}{% else %}New Product{% endif %}</span>
+  </div>
+{% endblock %}
+{% block page_title %}{% if is_edit %}Edit Product{% else %}Add Product{% endif %}{% endblock %}
+{% block page_subtitle %}Maintain accurate SKU, stock thresholds, demand baseline, and supplier lead times{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
   <div class="col-lg-8">
-    <div class="surface-card p-4">
-      {% if form.non_field_errors %}
-        <div class="alert alert-danger small">{{ form.non_field_errors }}</div>
-      {% endif %}
+    <div class="panel">
+      <div class="panel-body p-4">
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger py-2 small">{{ form.non_field_errors }}</div>
+        {% endif %}
 
-      <form method="post" novalidate>
-        {% csrf_token %}
-        <div class="row g-3">
-          <div class="col-md-8">
-            <label class="form-label small fw-semibold">{{ form.name.label }}</label>
-            {{ form.name }}
-            {% for err in form.name.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-          <div class="col-md-4">
-            <label class="form-label small fw-semibold">{{ form.sku.label }}</label>
-            {{ form.sku }}
-            {% for err in form.sku.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-          <div class="col-md-6">
-            <label class="form-label small fw-semibold">{{ form.category.label }}</label>
-            {{ form.category }}
-            {% for err in form.category.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-          <div class="col-md-6">
-            <label class="form-label small fw-semibold">{{ form.supplier.label }}</label>
-            {{ form.supplier }}
-            {% for err in form.supplier.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-          <div class="col-md-4">
-            <label class="form-label small fw-semibold">{{ form.current_stock.label }}</label>
-            {{ form.current_stock }}
-            {% for err in form.current_stock.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-          <div class="col-md-4">
-            <label class="form-label small fw-semibold">{{ form.reorder_level.label }}</label>
-            {{ form.reorder_level }}
-            {% for err in form.reorder_level.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-          <div class="col-md-4">
-            <label class="form-label small fw-semibold">{{ form.unit_price.label }}</label>
-            {{ form.unit_price }}
-            {% for err in form.unit_price.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-          <div class="col-md-6">
-            <label class="form-label small fw-semibold">{{ form.average_daily_demand.label }}</label>
-            {{ form.average_daily_demand }}
-            {% for err in form.average_daily_demand.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-          <div class="col-md-6">
-            <label class="form-label small fw-semibold">{{ form.supplier_lead_time_days.label }}</label>
-            {{ form.supplier_lead_time_days }}
-            {% for err in form.supplier_lead_time_days.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-          </div>
-        </div>
+        <form method="post" novalidate>
+          {% csrf_token %}
 
-        <div class="d-flex justify-content-end gap-2 mt-4">
-          <a href="{% url 'inventory:list' %}" class="btn btn-outline-secondary">Cancel</a>
-          <button type="submit" class="btn btn-navy">
-            {% if is_edit %}Save Changes{% else %}Create Product{% endif %}
-          </button>
-        </div>
-      </form>
+          <div class="form-section-title">Basic Information</div>
+          <div class="row g-3 mb-4">
+            <div class="col-md-8">
+              <label for="{{ form.name.id_for_label }}" class="form-label">{{ form.name.label }} <span class="text-danger">*</span></label>
+              {{ form.name }}
+              {% for err in form.name.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+            <div class="col-md-4">
+              <label for="{{ form.sku.id_for_label }}" class="form-label">{{ form.sku.label }} <span class="text-danger">*</span></label>
+              {{ form.sku }}
+              {% for err in form.sku.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+            <div class="col-md-6">
+              <label for="{{ form.category.id_for_label }}" class="form-label">{{ form.category.label }} <span class="text-danger">*</span></label>
+              {{ form.category }}
+              {% for err in form.category.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+            <div class="col-md-6">
+              <label for="{{ form.supplier.id_for_label }}" class="form-label">{{ form.supplier.label }} <span class="text-danger">*</span></label>
+              {{ form.supplier }}
+              {% for err in form.supplier.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+          </div>
+
+          <div class="form-section-title">Inventory &amp; Acquisition Cost</div>
+          <div class="row g-3 mb-4">
+            <div class="col-md-4">
+              <label for="{{ form.current_stock.id_for_label }}" class="form-label">{{ form.current_stock.label }} <span class="text-danger">*</span></label>
+              {{ form.current_stock }}
+              {% for err in form.current_stock.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+            <div class="col-md-4">
+              <label for="{{ form.reorder_level.id_for_label }}" class="form-label">{{ form.reorder_level.label }} <span class="text-danger">*</span></label>
+              {{ form.reorder_level }}
+              {% for err in form.reorder_level.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+            <div class="col-md-4">
+              <label for="{{ form.unit_price.id_for_label }}" class="form-label">Unit Acquisition Cost ($) <span class="text-danger">*</span></label>
+              {{ form.unit_price }}
+              {% for err in form.unit_price.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+          </div>
+
+          <div class="form-section-title">Demand &amp; Lead Time</div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label for="{{ form.average_daily_demand.id_for_label }}" class="form-label">{{ form.average_daily_demand.label }} <span class="text-danger">*</span></label>
+              {{ form.average_daily_demand }}
+              <div class="form-text small">Used when fewer than 3 historical demand records exist.</div>
+              {% for err in form.average_daily_demand.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+            <div class="col-md-6">
+              <label for="{{ form.supplier_lead_time_days.id_for_label }}" class="form-label">{{ form.supplier_lead_time_days.label }} <span class="text-danger">*</span></label>
+              {{ form.supplier_lead_time_days }}
+              <div class="form-text small">Expected delivery days from supplier (1&ndash;365).</div>
+              {% for err in form.supplier_lead_time_days.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-end gap-2 border-top pt-3 mt-4">
+            <a href="{% if is_edit %}{% url 'inventory:detail' product.pk %}{% else %}{% url 'inventory:list' %}{% endif %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+            <button type="submit" class="btn btn-primary-ss btn-sm">
+              {% if is_edit %}Save Changes{% else %}Create Product{% endif %}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 </div>

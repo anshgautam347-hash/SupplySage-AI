@@ -217,7 +217,7 @@ def build_simulation_plotly_chart(comparison: SimulationComparison) -> str:
             y=comparison.baseline.daily_stock_series,
             mode="lines",
             name="Baseline Stock (Est.)",
-            line={"color": "#0f2c59", "width": 2.5},
+            line={"color": "#1d4ed8", "width": 2.2},
         )
     )
     fig.add_trace(
@@ -225,27 +225,35 @@ def build_simulation_plotly_chart(comparison: SimulationComparison) -> str:
             x=days,
             y=comparison.scenario.daily_stock_series,
             mode="lines",
-            name="Disrupted Scenario Stock (Est.)",
-            line={"color": "#dc2626", "width": 2.5, "dash": "dash"},
+            name="Disrupted Scenario (Est.)",
+            line={"color": "#dc2626", "width": 2.2, "dash": "dash"},
         )
     )
     fig.add_hline(
         y=comparison.product.reorder_level,
         line_dash="dot",
-        line_color="#f59e0b",
+        line_color="#d97706",
         annotation_text=f"Reorder Level ({comparison.product.reorder_level})",
         annotation_position="top right",
     )
 
     fig.update_layout(
-        title=f"Projected Inventory Trajectory ({comparison.inputs.duration_days} Days) — {comparison.product.name}",
         xaxis_title="Simulation Day",
-        yaxis_title="Estimated Stock on Hand (Units)",
+        yaxis_title="Stock on Hand (Units)",
         template="plotly_white",
+        font={"family": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", "size": 11, "color": "#475569"},
         hovermode="x unified",
-        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
-        margin={"l": 45, "r": 25, "t": 70, "b": 45},
-        height=380,
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0},
+        margin={"l": 44, "r": 16, "t": 34, "b": 38},
+        height=300,
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
     )
-    fig.update_yaxes(rangemode="tozero")
-    return plotly_plot(fig, output_type="div", include_plotlyjs=False)
+    fig.update_yaxes(rangemode="tozero", gridcolor="#f1f5f9")
+    fig.update_xaxes(gridcolor="#f8fafc")
+    return plotly_plot(
+        fig,
+        output_type="div",
+        include_plotlyjs=False,
+        config={"displayModeBar": False, "responsive": True},
+    )
