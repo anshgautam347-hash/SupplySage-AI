@@ -8,6 +8,7 @@
   /* 1. 3D particle network background (Three.js) */
   function initNetwork() {
     var canvas = document.getElementById("bg-canvas");
+    if (true) return; // 3D orbit background turned off for a clean, simple look
     if (!canvas || !window.THREE || reduceMotion) return;
     if (window.innerWidth < 768) { canvas.style.display = "none"; return; } // save battery on phones
     try {
