@@ -54,3 +54,59 @@ class Supplier(models.Model):
         if score >= 75:
             return "Moderate"
         return "Watch"
+
+
+class SupplierDeliveryRecord(models.Model):
+    """Actual historical delivery record tied to a supplier and purchase order."""
+
+    STATUS_ON_TIME = "ON_TIME"
+    STATUS_LATE = "LATE"
+    STATUS_PARTIAL = "PARTIAL"
+    STATUS_REJECTED = "REJECTED"
+
+    STATUS_CHOICES = [
+        (STATUS_ON_TIME, "On Time"),
+        (STATUS_LATE, "Late"),
+        (STATUS_PARTIAL, "Partial"),
+        (STATUS_REJECTED, "Rejected / Quality Issue"),
+    ]
+
+    supplier = models.ForeignKey(
+        Supplier,
+        on_delete=models.CASCADE,
+        related_name="delivery_records",
+    )
+    purchase_order_ref = models.CharField(max_length=64, blank=True, db_index=True)
+    product_sku = models.CharField(max_length=64, db_index=True)
+    product_name = models.CharField(max_length=180, blank=True)
+    ordered_quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    received_quantity = models.PositiveIntegerField(default=0)
+    rejected_quantity = models.PositiveIntegerField(default=0)
+    promised_delivery_date = models.DateField()
+    actual_delivery_date = models.DateField(null=True, blank=True)
+    delivery_status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default=STATUS_ON_TIME
+    )
+    notes = models.CharField(max_length=255, blank=True)
+    is_demo = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-promised_delivery_date", "-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.supplier.name} | {self.product_sku} ({self.purchase_order_ref or 'N/A'})"
+
+    @property
+    def delay_days(self) -> int:
+        if not self.actual_delivery_date:
+            return 0
+        return (self.actual_delivery_date - self.promised_delivery_date).days
+
+    @property
+    def is_on_time(self) -> bool:
+        return self.actual_delivery_date is not None and self.actual_delivery_date <= self.promised_delivery_date
+
+    @property
+    def is_complete(self) -> bool:
+        return self.received_quantity >= self.ordered_quantity

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}WhatsApp Preferences{% endblock %}
+{% block page_title %}WhatsApp Notification Settings{% endblock %}
+{% block page_subtitle %}Official Meta WhatsApp Business Platform Cloud API configuration &amp; opt-in preferences{% endblock %}
+
+{% block content %}
+<div class="notice-bar mb-3">
+  <strong>Cloud API Status:</strong>
+  {% if whatsapp_configured %}
+    <span class="status-badge status-success ms-1">Configured</span>
+  {% else %}
+    <span class="status-badge status-warning ms-1">Test Mode (Credentials Not Set)</span>
+    Set <code>WHATSAPP_ACCESS_TOKEN</code>, <code>WHATSAPP_PHONE_NUMBER_ID</code>, and <code>WHATSAPP_TEMPLATE_NAME</code> in <code>.env</code> for live delivery.
+  {% endif %}
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="panel">
+      <div class="panel-header"><h2 class="panel-title">Recipient Opt-In Preferences</h2></div>
+      <div class="panel-body">
+        <form method="post">
+          {% csrf_token %}
+          <div class="mb-3">
+            <label class="form-label">WhatsApp Phone (E.164 format)</label>
+            <input type="text" name="whatsapp_phone" value="{{ pref.whatsapp_phone }}" class="form-control" placeholder="+14155550100">
+          </div>
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="whatsapp_opt_in" id="optIn" {% if pref.whatsapp_opt_in %}checked{% endif %}>
+            <label class="form-check-label small" for="optIn">I explicitly opt in to receive WhatsApp Business alert notifications.</label>
+          </div>
+          <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="notify_critical_stock" id="nCrit" {% if pref.notify_critical_stock %}checked{% endif %}><label class="form-check-label small" for="nCrit">Critical stock alerts</label></div>
+          <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="notify_delayed_shipments" id="nDelay" {% if pref.notify_delayed_shipments %}checked{% endif %}><label class="form-check-label small" for="nDelay">Delayed shipment alerts</label></div>
+          <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="notify_approvals" id="nApp" {% if pref.notify_approvals %}checked{% endif %}><label class="form-check-label small" for="nApp">Procurement approval alerts</label></div>
+          <button type="submit" class="btn btn-primary-ss btn-sm w-100">Save Preferences</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="panel">
+      <div class="panel-header"><h2 class="panel-title">Notification Delivery Log</h2></div>
+      {% if logs %}
+        <div class="table-responsive">
+          <table class="table data-table align-middle small">
+            <thead><tr><th>Time</th><th>Phone</th><th>Status</th><th>Details</th></tr></thead>
+            <tbody>
+              {% for log in logs %}
+                <tr>
+                  <td class="tabular-nums cell-secondary">{{ log.created_at|date:"Y-m-d H:i" }}</td>
+                  <td class="tabular-nums">{{ log.recipient_phone|default:"—" }}</td>
+                  <td><span class="status-badge {% if log.status == 'SENT' %}status-success{% elif log.status == 'TEST_MODE' %}status-info{% elif log.status == 'FAILED' %}status-danger{% else %}status-neutral{% endif %}">{{ log.get_status_display }}</span></td>
+                  <td class="cell-secondary">{{ log.error_message|default:log.payload_summary|truncatechars:80 }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty-state py-4"><span class="small">No WhatsApp notifications logged yet.</span></div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

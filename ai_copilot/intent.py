@@ -6,6 +6,10 @@ ALLOWED_INTENTS = {
     "high_risk_summary",
     "compare_strategies",
     "financial_exposure",
+    "replenishment_recommendations",
+    "supplier_performance",
+    "delayed_shipments",
+    "excess_inventory",
 }
 
 PRODUCT_REQUIRED_INTENTS = {"simulate", "explain_risk", "compare_strategies"}

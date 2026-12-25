@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import SupplierForm
 from .models import Supplier
+from .services import get_all_supplier_performance
 
 SUPPLIER_SORT_OPTIONS = {
     "name": "name",
@@ -72,6 +73,19 @@ def supplier_list(request):
             "selected_sort": sort_key if sort_key in SUPPLIER_SORT_OPTIONS else "name",
             "base_querystring": base_querystring,
             "active_nav": "suppliers",
+        },
+    )
+
+
+def supplier_performance(request):
+    """Display measured historical supplier delivery performance and comparison."""
+    metrics = get_all_supplier_performance()
+    return render(
+        request,
+        "suppliers/supplier_performance.html",
+        {
+            "metrics": metrics,
+            "active_nav": "supplier_performance",
         },
     )
 

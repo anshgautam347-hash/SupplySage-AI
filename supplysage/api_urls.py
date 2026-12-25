@@ -2,8 +2,11 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from alerts.api import AlertViewSet
 from forecasting.api import evaluate_forecast_api, product_forecast_api
 from inventory.api import ProductViewSet
+from logistics.api import ShipmentViewSet
+from procurement.api import PurchaseOrderViewSet
 from risk_management.api import (
     enhanced_recommendations_api,
     financial_impact_api,
@@ -19,6 +22,9 @@ from suppliers.api import SupplierViewSet
 router = DefaultRouter()
 router.register(r"products", ProductViewSet, basename="api-products")
 router.register(r"suppliers", SupplierViewSet, basename="api-suppliers")
+router.register(r"purchase-orders", PurchaseOrderViewSet, basename="api-purchase-orders")
+router.register(r"shipments", ShipmentViewSet, basename="api-shipments")
+router.register(r"alerts", AlertViewSet, basename="api-alerts")
 
 urlpatterns = [
     path("", include(router.urls)),

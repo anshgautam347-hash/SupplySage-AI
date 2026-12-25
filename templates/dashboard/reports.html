@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Reports & Exports{% endblock %}
+{% block page_title %}Operational Reports &amp; CSV Exports{% endblock %}
+{% block page_subtitle %}Download structured reports generated strictly from live database records{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-md-6 col-lg-4">
+    <div class="panel h-100">
+      <div class="panel-body">
+        <h2 class="h6 fw-bold mb-1">Inventory Valuation</h2>
+        <p class="small text-muted mb-3">Physical, reserved, available, and in-transit stock with acquisition cost valuation.</p>
+        <a href="{% url 'dashboard:export_report' 'inventory-valuation' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-download me-1"></i>Download CSV</a>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6 col-lg-4">
+    <div class="panel h-100">
+      <div class="panel-body">
+        <h2 class="h6 fw-bold mb-1">High-Risk Inventory</h2>
+        <p class="small text-muted mb-3">All High and Medium heuristic risk SKUs with cover days and explanations.</p>
+        <a href="{% url 'dashboard:export_report' 'high-risk-inventory' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-download me-1"></i>Download CSV</a>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6 col-lg-4">
+    <div class="panel h-100">
+      <div class="panel-body">
+        <h2 class="h6 fw-bold mb-1">Supplier Performance</h2>
+        <p class="small text-muted mb-3">Measured on-time rate, average delay, fulfillment rate, and configured scores.</p>
+        <a href="{% url 'dashboard:export_report' 'supplier-performance' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-download me-1"></i>Download CSV</a>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6 col-lg-4">
+    <div class="panel h-100">
+      <div class="panel-body">
+        <h2 class="h6 fw-bold mb-1">Purchase Order History</h2>
+        <p class="small text-muted mb-3">Complete ledger of draft, approved, partial, received, and cancelled POs.</p>
+        <a href="{% url 'dashboard:export_report' 'purchase-orders' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-download me-1"></i>Download CSV</a>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6 col-lg-4">
+    <div class="panel h-100">
+      <div class="panel-body">
+        <h2 class="h6 fw-bold mb-1">Delayed Shipments</h2>
+        <p class="small text-muted mb-3">Currently delayed carrier shipments affecting expected arrival dates.</p>
+        <a href="{% url 'dashboard:export_report' 'delayed-shipments' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-download me-1"></i>Download CSV</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

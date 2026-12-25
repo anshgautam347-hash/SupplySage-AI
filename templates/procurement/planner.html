@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Replenishment Planner{% endblock %}
+{% block page_title %}Automated Replenishment Planner{% endblock %}
+{% block page_subtitle %}Dynamic reorder points, safety stock, EOQ, and manager-approved draft PO creation{% endblock %}
+
+{% block content %}
+<div class="row g-2 mb-3">
+  <div class="col-6 col-md-4"><div class="kpi-card"><div class="kpi-label">SKUs Evaluated</div><div class="kpi-value">{{ plan|length }}</div></div></div>
+  <div class="col-6 col-md-4"><div class="kpi-card"><div class="kpi-label">Require Replenishment</div><div class="kpi-value text-danger">{{ needs_count }}</div></div></div>
+  <div class="col-12 col-md-4"><div class="kpi-card"><div class="kpi-label">Est. Recommended Spend</div><div class="kpi-value">${{ est_spend|floatformat:0|intcomma }}</div></div></div>
+</div>
+
+<div class="panel">
+  <div class="panel-header">
+    <h2 class="panel-title">Replenishment Recommendations (Advisory Only)</h2>
+    <a href="{% url 'procurement:list' %}" class="btn btn-outline-secondary btn-sm">View POs</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table data-table align-middle">
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th class="text-end">Avail / Transit</th>
+          <th class="text-end">Dynamic ROP</th>
+          <th class="text-end">Safety Stock</th>
+          <th class="text-end">EOQ</th>
+          <th class="text-end">Rec. Qty</th>
+          <th>Status</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in plan %}
+          <tr>
+            <td>
+              <a href="{% url 'inventory:detail' item.product.pk %}" class="cell-primary text-decoration-none">{{ item.product.name }}</a>
+              <div class="cell-secondary">{{ item.product.sku }} &middot; {{ item.product.supplier.name }}</div>
+            </td>
+            <td class="text-end tabular-nums">{{ item.available_stock }} / <span class="text-muted">{{ item.in_transit_stock }}</span></td>
+            <td class="text-end tabular-nums fw-semibold">{{ item.dynamic_reorder_point|floatformat:1 }}</td>
+            <td class="text-end tabular-nums">{{ item.safety_stock|floatformat:1 }}</td>
+            <td class="text-end tabular-nums">{% if item.eoq %}{{ item.eoq }}{% else %}&mdash;{% endif %}</td>
+            <td class="text-end tabular-nums fw-bold {% if item.needs_replenishment %}text-danger{% endif %}">{{ item.recommended_order_quantity }}</td>
+            <td>
+              {% if item.needs_replenishment %}
+                <span class="status-badge status-danger">Reorder Review</span>
+              {% elif item.is_excess_inventory %}
+                <span class="status-badge status-info">Excess</span>
+              {% else %}
+                <span class="status-badge status-success">Healthy</span>
+              {% endif %}
+            </td>
+            <td class="text-end">
+              {% if item.needs_replenishment %}
+                <a href="{% url 'procurement:create' %}?product={{ item.product.pk }}&qty={{ item.recommended_order_quantity }}" class="btn btn-primary-ss btn-sm py-0 px-2">Draft PO</a>
+              {% else %}
+                <span class="cell-secondary">&mdash;</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

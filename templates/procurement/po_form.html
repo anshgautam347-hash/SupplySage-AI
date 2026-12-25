@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Create Draft PO{% endblock %}
+{% block page_title %}Create Draft Purchase Order{% endblock %}
+{% block page_subtitle %}Orders always start in Draft status and require explicit manager approval{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="panel">
+      <div class="panel-header"><h2 class="panel-title">Purchase Order Details</h2></div>
+      <div class="panel-body">
+        <form method="post">
+          {% csrf_token %}
+          <div class="mb-3">
+            <label class="form-label">Product</label>
+            <select name="product" class="form-select" required>
+              {% for p in products %}
+                <option value="{{ p.pk }}" {% if selected_product and p.pk == selected_product.pk %}selected{% endif %}>{{ p.name }} ({{ p.sku }}) — ${{ p.unit_price }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Supplier</label>
+            <select name="supplier" class="form-select" required>
+              {% for s in suppliers %}
+                <option value="{{ s.pk }}" {% if selected_product and s.pk == selected_product.supplier_id %}selected{% endif %}>{{ s.name }} ({{ s.average_delivery_time }}d lead, {{ s.reliability_score }}%)</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Ordered Quantity</label>
+            <input type="number" name="ordered_quantity" min="1" value="{{ initial_qty }}" class="form-control" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Notes</label>
+            <textarea name="notes" rows="2" class="form-control" placeholder="Optional approval or replenishment rationale..."></textarea>
+          </div>
+          <div class="d-flex justify-content-end gap-2">
+            <a href="{% url 'procurement:list' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+            <button type="submit" class="btn btn-primary-ss btn-sm">Create Draft PO</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  {% if ranked_suppliers %}
+    <div class="col-lg-6">
+      <div class="panel">
+        <div class="panel-header"><h2 class="panel-title">Ranked Supplier Alternatives for {{ selected_product.sku }}</h2></div>
+        <div class="table-responsive">
+          <table class="table data-table align-middle small">
+            <thead>
+              <tr><th>Supplier</th><th class="text-end">Lead</th><th class="text-end">Score</th><th>Source &amp; Reason</th></tr>
+            </thead>
+            <tbody>
+              {% for opt in ranked_suppliers %}
+                <tr>
+                  <td class="fw-semibold">{{ opt.supplier.name }}{% if opt.is_current_supplier %} <span class="demo-tag">Current</span>{% endif %}</td>
+                  <td class="text-end tabular-nums">{{ opt.estimated_lead_time_days }}d</td>
+                  <td class="text-end tabular-nums fw-bold">{{ opt.composite_score }}</td>
+                  <td class="cell-secondary">{{ opt.rationale }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

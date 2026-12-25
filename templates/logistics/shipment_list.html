@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Logistics & Shipments{% endblock %}
+{% block page_title %}Logistics &amp; Shipment Management{% endblock %}
+{% block page_subtitle %}Active shipments, expected arrivals, delay impact alerts, and route planning alternatives{% endblock %}
+
+{% block page_actions %}
+  <a href="{% url 'logistics:create' %}" class="btn btn-primary-ss btn-sm"><i class="bi bi-plus-lg me-1"></i>New Shipment</a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-2 mb-3">
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Total Shipments</div><div class="kpi-value">{{ summary.total }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Active In Transit</div><div class="kpi-value text-primary">{{ summary.active }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Delayed</div><div class="kpi-value text-danger">{{ summary.delayed }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Delivered</div><div class="kpi-value text-success">{{ summary.delivered }}</div></div></div>
+</div>
+
+{% if high_risk_shipments %}
+  <div class="alert alert-danger py-2 px-3 small mb-3">
+    <strong>Shortage Alert:</strong> {{ high_risk_shipments|length }} active/delayed shipment(s) may arrive after current available stock is depleted.
+  </div>
+{% endif %}
+
+<div class="panel">
+  <div class="panel-header">
+    <h2 class="panel-title">Shipment Schedule</h2>
+    <form method="get"><select name="status" class="form-select form-select-sm" onchange="this.form.submit()"><option value="">All Statuses</option>{% for code, label in status_choices %}<option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></form>
+  </div>
+  {% if shipments %}
+    <div class="table-responsive">
+      <table class="table data-table align-middle">
+        <thead><tr><th>Reference</th><th>PO / Product</th><th>Route</th><th>Expected Arrival</th><th class="text-end">Delay</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+        <tbody>
+          {% for s in shipments %}
+            <tr>
+              <td class="fw-semibold tabular-nums"><a href="{% url 'logistics:detail' s.pk %}">{{ s.reference }}</a></td>
+              <td><div class="cell-primary">{{ s.purchase_order.po_number }}</div><div class="cell-secondary">{{ s.purchase_order.product.sku }} &middot; {{ s.supplier.name }}</div></td>
+              <td class="cell-secondary">{{ s.origin }} &rarr; {{ s.destination }}</td>
+              <td class="tabular-nums">{{ s.expected_arrival_date|date:"Y-m-d" }}</td>
+              <td class="text-end tabular-nums {% if s.delay_days > 0 %}text-danger fw-semibold{% endif %}">{% if s.delay_days %}+{{ s.delay_days }}d{% else %}&mdash;{% endif %}</td>
+              <td><span class="status-badge status-{{ s.status_badge }}">{{ s.get_status_display }}</span></td>
+              <td class="text-end"><a href="{% url 'logistics:detail' s.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2">Track</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state py-4"><i class="bi bi-geo-alt"></i><p class="small mb-2">No shipments tracked yet.</p><a href="{% url 'logistics:create' %}" class="btn btn-primary-ss btn-sm">Create Shipment</a></div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Purchase Orders{% endblock %}
+{% block page_title %}Procurement &amp; Purchase Orders{% endblock %}
+{% block page_subtitle %}Draft, approve, track, and receive supplier purchase orders with partial delivery support{% endblock %}
+
+{% block page_actions %}
+  <a href="{% url 'procurement:planner' %}" class="btn btn-outline-secondary btn-sm">Replenishment Planner</a>
+  <a href="{% url 'procurement:create' %}" class="btn btn-primary-ss btn-sm"><i class="bi bi-plus-lg me-1"></i>New PO</a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-2 mb-3">
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Total POs</div><div class="kpi-value">{{ summary.total }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Drafts</div><div class="kpi-value">{{ summary.draft }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Active / Open</div><div class="kpi-value text-primary">{{ summary.active }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Received</div><div class="kpi-value text-success">{{ summary.received }}</div></div></div>
+</div>
+
+<div class="panel">
+  <div class="panel-header">
+    <h2 class="panel-title">Purchase Order Ledger</h2>
+    <form method="get" class="d-flex gap-2">
+      <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value="">All Statuses</option>
+        {% for code, label in status_choices %}
+          <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+  {% if orders %}
+    <div class="table-responsive">
+      <table class="table data-table align-middle">
+        <thead>
+          <tr>
+            <th>PO Number</th>
+            <th>Product</th>
+            <th>Supplier</th>
+            <th class="text-end">Ordered / Rcvd</th>
+            <th class="text-end">Total Cost</th>
+            <th>Expected Delivery</th>
+            <th>Status</th>
+            <th class="text-end">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for po in orders %}
+            <tr>
+              <td class="fw-semibold tabular-nums"><a href="{% url 'procurement:detail' po.pk %}">{{ po.po_number }}</a></td>
+              <td><div class="cell-primary">{{ po.product.name }}</div><div class="cell-secondary">{{ po.product.sku }}</div></td>
+              <td class="cell-secondary">{{ po.supplier.name }}</td>
+              <td class="text-end tabular-nums">{{ po.ordered_quantity }} / {{ po.received_quantity }}</td>
+              <td class="text-end tabular-nums fw-semibold">${{ po.total_cost|floatformat:2|intcomma }}</td>
+              <td class="tabular-nums cell-secondary">{{ po.expected_delivery_date|date:"Y-m-d"|default:"—" }}</td>
+              <td><span class="status-badge status-{{ po.status_badge }}">{{ po.get_status_display }}</span></td>
+              <td class="text-end"><a href="{% url 'procurement:detail' po.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2">Manage</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "includes/pagination.html" %}
+  {% else %}
+    <div class="empty-state py-4">
+      <i class="bi bi-cart"></i>
+      <p class="small mb-2">No purchase orders recorded yet.</p>
+      <a href="{% url 'procurement:create' %}" class="btn btn-primary-ss btn-sm">Create Draft PO</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

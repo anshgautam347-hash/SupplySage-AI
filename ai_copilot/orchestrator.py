@@ -10,11 +10,15 @@ from dataclasses import asdict
 from ai_copilot.gemini_client import ask_gemini
 from ai_copilot.intent import validate_intent
 from ai_copilot.resolver import resolve_product
+from logistics.models import Shipment
+from logistics.services import analyze_shipment_delay_impact
+from procurement.services import build_replenishment_plan
 from risk_management.financial import analyze_financial_impact
 from risk_management.services import assess_all_products, assess_product_risk
 from simulation.monte_carlo import MonteCarloInput, run_monte_carlo_simulation
 from simulation.services import SimulationInput, run_product_simulation
 from simulation.strategy import compare_inventory_strategies
+from suppliers.services import get_all_supplier_performance
 
 PROMPT = """You convert a supply chain question into strict JSON only (no markdown fences).
 Allowed intents:
@@ -23,6 +27,10 @@ Allowed intents:
 - "simulate": simulate demand change / supplier delay for one named product
 - "compare_strategies": compare traditional vs SupplySage inventory strategy for one named product
 - "financial_exposure": explain financial exposure (optionally for one named product and scenario)
+- "replenishment_recommendations": which products should be reordered today and suggested quantities
+- "supplier_performance": which suppliers have the best or worst delivery performance
+- "delayed_shipments": which shipments are delayed or may cause stockouts
+- "excess_inventory": which products have excess inventory
 
 Keys:
 "intent": one of the allowed intents above
@@ -45,6 +53,90 @@ def answer(question):
 
     intent = validate_intent(parsed)
     intent_name = intent["intent"]
+
+    if intent_name == "replenishment_recommendations":
+        plan = [r for r in build_replenishment_plan() if r.needs_replenishment][:8]
+        return {
+            "type": "replenishment_recommendations",
+            "count": len(plan),
+            "items": [
+                {
+                    "product_id": r.product.id,
+                    "sku": r.product.sku,
+                    "product_name": r.product.name,
+                    "available_stock": r.available_stock,
+                    "dynamic_reorder_point": r.dynamic_reorder_point,
+                    "recommended_order_quantity": r.recommended_order_quantity,
+                    "estimated_cost": round(r.recommended_order_quantity * float(r.product.unit_price), 2),
+                }
+                for r in plan
+            ],
+            "explanation": f"Found {len(plan)} product(s) at or below their dynamic reorder point requiring replenishment review.",
+            "calculation_source": "SupplySage Python Replenishment Planner (build_replenishment_plan)",
+        }
+
+    if intent_name == "supplier_performance":
+        metrics = get_all_supplier_performance()
+        return {
+            "type": "supplier_performance",
+            "suppliers": [
+                {
+                    "supplier_name": m.supplier.name,
+                    "has_history": m.has_historical_deliveries,
+                    "on_time_rate": m.on_time_delivery_rate,
+                    "fulfillment_rate": m.fulfillment_rate,
+                    "average_delay_days": m.average_delivery_delay,
+                    "configured_reliability": float(m.supplier.reliability_score),
+                    "label": m.performance_label,
+                }
+                for m in metrics[:8]
+            ],
+            "explanation": "Ranked suppliers strictly using measured delivery records where available (configured scores shown separately).",
+            "calculation_source": "SupplySage Python Supplier Performance Engine",
+        }
+
+    if intent_name == "delayed_shipments":
+        delayed = list(
+            Shipment.objects.select_related("supplier", "purchase_order", "purchase_order__product")
+            .filter(status=Shipment.STATUS_DELAYED)[:8]
+        )
+        impacts = [analyze_shipment_delay_impact(s) for s in delayed]
+        return {
+            "type": "delayed_shipments",
+            "count": len(impacts),
+            "shipments": [
+                {
+                    "reference": i.shipment.reference,
+                    "product_sku": i.product_sku,
+                    "delay_days": i.shipment.delay_days,
+                    "estimated_shortage_units": i.estimated_shortage_units,
+                    "causes_stockout_risk": i.causes_stockout_risk,
+                    "recommended_action": i.recommended_action,
+                }
+                for i in impacts
+            ],
+            "explanation": f"Found {len(impacts)} delayed shipment(s) currently tracked.",
+            "calculation_source": "SupplySage Python Logistics Delay Impact Engine",
+        }
+
+    if intent_name == "excess_inventory":
+        assessments = [a for a in assess_all_products() if a.is_excess_stock][:8]
+        return {
+            "type": "excess_inventory",
+            "count": len(assessments),
+            "products": [
+                {
+                    "product_id": a.product.id,
+                    "sku": a.product.sku,
+                    "product_name": a.product.name,
+                    "current_stock": a.product.current_stock,
+                    "days_of_inventory_remaining": a.days_of_inventory_remaining,
+                }
+                for a in assessments
+            ],
+            "explanation": f"Identified {len(assessments)} product(s) with over 90 days of inventory cover.",
+            "calculation_source": "SupplySage Python Risk Engine (excess stock detection)",
+        }
 
     if intent_name == "high_risk_summary":
         assessments = assess_all_products()

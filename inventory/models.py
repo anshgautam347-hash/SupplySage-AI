@@ -18,6 +18,16 @@ class Product(models.Model):
         default=0,
         validators=[MinValueValidator(0)],
     )
+    reserved_stock = models.PositiveIntegerField(
+        default=0,
+        validators=[MinValueValidator(0)],
+        help_text="Units allocated to pending orders/production and not available for new allocation.",
+    )
+    in_transit_stock = models.PositiveIntegerField(
+        default=0,
+        validators=[MinValueValidator(0)],
+        help_text="Units on approved/dispatched purchase orders not yet received.",
+    )
     reorder_level = models.PositiveIntegerField(
         default=10,
         validators=[MinValueValidator(0)],
@@ -85,6 +95,10 @@ class Product(models.Model):
         super().save(*args, **kwargs)
 
     @property
+    def available_stock(self) -> int:
+        return max(0, self.current_stock - self.reserved_stock)
+
+    @property
     def stock_value(self) -> Decimal:
         return Decimal(self.current_stock) * self.unit_price
 
@@ -149,3 +163,47 @@ class InventoryActivity(models.Model):
 
     def __str__(self) -> str:
         return f"{self.product.sku} - {self.get_action_display()}"
+
+
+class InventoryMovement(models.Model):
+    """Auditable ledger of physical, reserved, and in-transit inventory movements."""
+
+    TYPE_RECEIVED = "RECEIVED"
+    TYPE_ISSUED = "ISSUED"
+    TYPE_RESERVED = "RESERVED"
+    TYPE_RELEASED = "RELEASED"
+    TYPE_TRANSFERRED = "TRANSFERRED"
+    TYPE_ADJUSTED = "ADJUSTED"
+
+    MOVEMENT_CHOICES = [
+        (TYPE_RECEIVED, "Stock Received"),
+        (TYPE_ISSUED, "Stock Issued"),
+        (TYPE_RESERVED, "Stock Reserved"),
+        (TYPE_RELEASED, "Stock Released"),
+        (TYPE_TRANSFERRED, "Stock Transferred"),
+        (TYPE_ADJUSTED, "Stock Adjusted"),
+    ]
+
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name="movements",
+    )
+    movement_type = models.CharField(max_length=20, choices=MOVEMENT_CHOICES)
+    quantity = models.IntegerField(help_text="Signed quantity delta applied to physical stock.")
+    physical_stock_after = models.PositiveIntegerField(default=0)
+    reference = models.CharField(max_length=100, blank=True, help_text="Related PO, receipt, or transfer reference.")
+    reason = models.CharField(max_length=255, blank=True)
+    performed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.product.sku} | {self.movement_type} ({self.quantity:+d})"

@@ -1,3 +1,7 @@
+import csv
+import io
+from datetime import datetime
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
@@ -132,3 +136,72 @@ def load_sample_demand(request, product_id):
             f"Sample demand history already exists for {product.name}.",
         )
     return redirect(f"/forecasting/?product={product.pk}")
+
+
+@login_required
+@require_POST
+def import_demand_csv(request):
+    """Import historical daily demand records from a validated CSV upload."""
+    upload = request.FILES.get("csv_file")
+    if not upload:
+        messages.error(request, "Please select a CSV file with columns: sku,date,units_demanded.")
+        return redirect("forecasting:overview")
+
+    try:
+        decoded = upload.read().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        messages.error(request, "CSV file must be UTF-8 encoded text.")
+        return redirect("forecasting:overview")
+
+    reader = csv.DictReader(io.StringIO(decoded))
+    required_cols = {"sku", "date", "units_demanded"}
+    if not reader.fieldnames or not required_cols.issubset({c.strip().lower() for c in reader.fieldnames}):
+        messages.error(request, "CSV header must contain: sku, date, units_demanded.")
+        return redirect("forecasting:overview")
+
+    products_by_sku = {p.sku.upper(): p for p in Product.objects.all()}
+    created_count = 0
+    updated_count = 0
+    errors = []
+
+    for row_num, raw_row in enumerate(reader, start=2):
+        row = {k.strip().lower(): (v or "").strip() for k, v in raw_row.items() if k}
+        sku = row.get("sku", "").upper()
+        date_str = row.get("date", "")
+        units_str = row.get("units_demanded", "")
+
+        product = products_by_sku.get(sku)
+        if not product:
+            errors.append(f"Row {row_num}: unknown SKU '{sku}'")
+            continue
+        try:
+            rec_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+        except ValueError:
+            errors.append(f"Row {row_num}: invalid date '{date_str}' (expected YYYY-MM-DD)")
+            continue
+        try:
+            units = int(units_str)
+            if units < 0:
+                raise ValueError("negative")
+        except ValueError:
+            errors.append(f"Row {row_num}: invalid units_demanded '{units_str}'")
+            continue
+
+        _, created = DemandRecord.objects.update_or_create(
+            product=product,
+            date=rec_date,
+            defaults={"units_demanded": units, "is_demo": False},
+        )
+        if created:
+            created_count += 1
+        else:
+            updated_count += 1
+
+    msg = f"CSV import finished: {created_count} created, {updated_count} updated."
+    if errors:
+        preview = "; ".join(errors[:5])
+        suffix = f" (+{len(errors) - 5} more)" if len(errors) > 5 else ""
+        messages.warning(request, f"{msg} Skipped {len(errors)} invalid row(s): {preview}{suffix}")
+    else:
+        messages.success(request, msg)
+    return redirect("forecasting:overview")

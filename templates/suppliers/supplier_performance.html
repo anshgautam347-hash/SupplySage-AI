@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Supplier Performance{% endblock %}
+{% block page_title %}Supplier Performance Intelligence{% endblock %}
+{% block page_subtitle %}Measured historical delivery metrics (kept separate from manually configured reliability scores){% endblock %}
+
+{% block content %}
+<div class="notice-bar mb-3">
+  <i class="bi bi-info-circle me-1 text-primary"></i>
+  On-time delivery, average delay, and fulfillment rates are calculated strictly from recorded <code>SupplierDeliveryRecord</code> rows. Configured reliability scores are shown separately for transparency.
+</div>
+
+<div class="panel">
+  <div class="panel-header">
+    <h2 class="panel-title">Supplier Delivery Comparison</h2>
+    <a href="{% url 'suppliers:list' %}" class="btn btn-outline-secondary btn-sm">Supplier Directory</a>
+  </div>
+  {% if metrics %}
+    <div class="table-responsive">
+      <table class="table data-table align-middle">
+        <thead>
+          <tr>
+            <th>Supplier</th>
+            <th class="text-end">Orders</th>
+            <th class="text-end">On-Time Rate</th>
+            <th class="text-end">Avg Delay</th>
+            <th class="text-end">Fulfillment</th>
+            <th class="text-end">Late / Partial</th>
+            <th class="text-end">Config. Reliability</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in metrics %}
+            <tr>
+              <td>
+                <a href="{% url 'suppliers:detail' m.supplier.pk %}" class="cell-primary text-decoration-none">{{ m.supplier.name }}</a>
+                <div class="cell-secondary">{{ m.supplier.location }} &middot; {{ m.supplier.average_delivery_time }}d baseline lead</div>
+              </td>
+              <td class="text-end tabular-nums">{{ m.total_orders }}</td>
+              <td class="text-end tabular-nums fw-semibold">{% if m.on_time_delivery_rate is not None %}{{ m.on_time_delivery_rate }}%{% else %}&mdash;{% endif %}</td>
+              <td class="text-end tabular-nums">{% if m.average_delivery_delay is not None %}{{ m.average_delivery_delay|stringformat:"+.1f" }}d{% else %}&mdash;{% endif %}</td>
+              <td class="text-end tabular-nums">{% if m.fulfillment_rate is not None %}{{ m.fulfillment_rate }}%{% else %}&mdash;{% endif %}</td>
+              <td class="text-end tabular-nums">{{ m.late_deliveries }} / {{ m.incomplete_deliveries }}</td>
+              <td class="text-end tabular-nums text-muted">{{ m.supplier.reliability_score }}%</td>
+              <td><span class="status-badge status-{{ m.badge_class }}">{{ m.performance_label }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state py-4"><span class="small">No suppliers found.</span></div>
+  {% endif %}
+</div>
+{% endblock %}

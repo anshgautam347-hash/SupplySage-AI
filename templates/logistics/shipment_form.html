@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Create Shipment{% endblock %}
+{% block page_title %}Create Shipment{% endblock %}
+{% block page_subtitle %}Link a carrier shipment to an approved or active purchase order{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-6">
+    <div class="panel">
+      <div class="panel-body p-4">
+        <form method="post">
+          {% csrf_token %}
+          <div class="mb-3"><label class="form-label">Shipment Reference</label><input type="text" name="reference" class="form-control" placeholder="e.g. SHP-2026-001" required></div>
+          <div class="mb-3">
+            <label class="form-label">Purchase Order</label>
+            <select name="purchase_order" class="form-select" required>
+              {% for po in orders %}<option value="{{ po.pk }}">{{ po.po_number }} — {{ po.product.sku }} ({{ po.supplier.name }})</option>{% endfor %}
+            </select>
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-6"><label class="form-label">Origin</label><input type="text" name="origin" class="form-control" placeholder="Supplier city"></div>
+            <div class="col-6"><label class="form-label">Destination</label><input type="text" name="destination" class="form-control" value="Primary Warehouse"></div>
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-6"><label class="form-label">Carrier</label><input type="text" name="carrier" class="form-control" placeholder="Optional carrier name"></div>
+            <div class="col-6"><label class="form-label">Expected Arrival</label><input type="date" name="expected_arrival_date" class="form-control" required></div>
+          </div>
+          <div class="mb-3"><label class="form-label">Notes</label><textarea name="notes" rows="2" class="form-control"></textarea></div>
+          <div class="d-flex justify-content-end gap-2">
+            <a href="{% url 'logistics:list' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+            <button type="submit" class="btn btn-primary-ss btn-sm">Create Shipment</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

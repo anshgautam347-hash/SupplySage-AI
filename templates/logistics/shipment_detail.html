@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}{{ shipment.reference }}{% endblock %}
+{% block page_title %}{{ shipment.reference }}{% endblock %}
+{% block page_subtitle %}{{ shipment.origin }} &rarr; {{ shipment.destination }} &middot; PO {{ shipment.purchase_order.po_number }}{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    <div class="panel h-100">
+      <div class="panel-header"><h2 class="panel-title">Shipment Status &amp; Delay Controls</h2><span class="status-badge status-{{ shipment.status_badge }}">{{ shipment.get_status_display }}</span></div>
+      <div class="panel-body">
+        <form method="post" action="{% url 'logistics:update_status' shipment.pk %}">
+          {% csrf_token %}
+          <div class="row g-2 mb-2">
+            <div class="col-7">
+              <label class="form-label">Status</label>
+              <select name="status" class="form-select form-select-sm">
+                {% for code, label in status_choices %}<option value="{{ code }}" {% if shipment.status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-5">
+              <label class="form-label">Delay (Days)</label>
+              <input type="number" name="delay_days" min="0" value="{{ shipment.delay_days }}" class="form-control form-control-sm">
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Selected Route</label>
+            <select name="selected_route" class="form-select form-select-sm">
+              <option value="">— Choose Route —</option>
+              {% for r in routes %}<option value="{{ r.name }}" {% if shipment.selected_route == r.name %}selected{% endif %}>{{ r.name }} ({{ r.estimated_transit_days }}d, {{ r.relative_cost_tier }} cost)</option>{% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary-ss btn-sm w-100">Update Shipment</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="panel h-100">
+      <div class="panel-header">
+        <h2 class="panel-title">Delivery Impact Analysis</h2>
+        <span class="status-badge {% if impact.causes_stockout_risk %}status-danger{% else %}status-success{% endif %}">{% if impact.causes_stockout_risk %}Stockout Risk{% else %}Covered{% endif %}</span>
+      </div>
+      <div class="panel-body small">
+        <div class="spec-list mb-2">
+          <div><div class="spec-label">Product</div><div class="spec-value">{{ impact.product_sku }}</div></div>
+          <div><div class="spec-label">Available Stock</div><div class="spec-value tabular-nums">{{ impact.available_stock }} units</div></div>
+          <div><div class="spec-label">Days Until Arrival</div><div class="spec-value tabular-nums">{{ impact.days_until_arrival }}d</div></div>
+          <div><div class="spec-label">Est. Shortage</div><div class="spec-value tabular-nums {% if impact.estimated_shortage_units > 0 %}text-danger{% endif %}">{{ impact.estimated_shortage_units }} units</div></div>
+        </div>
+        <div class="notice-bar">{{ impact.recommended_action }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-header"><h2 class="panel-title">Route Planning Alternatives</h2><span class="demo-tag">Fallback Template (No Live GPS)</span></div>
+  <div class="table-responsive">
+    <table class="table data-table align-middle small">
+      <thead><tr><th>Route Option</th><th>Mode</th><th class="text-end">Est. Transit</th><th>Cost Tier</th><th>Assumptions</th></tr></thead>
+      <tbody>
+        {% for r in routes %}
+          <tr>
+            <td class="fw-semibold">{{ r.name }}</td>
+            <td>{{ r.mode }}</td>
+            <td class="text-end tabular-nums">{{ r.estimated_transit_days }}d</td>
+            <td><span class="status-badge status-neutral">{{ r.relative_cost_tier }}</span></td>
+            <td class="cell-secondary">{{ r.assumptions }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -49,6 +49,9 @@ INSTALLED_APPS = [
     "risk_management.apps.RiskManagementConfig",
     "simulation.apps.SimulationConfig",
     "dashboard.apps.DashboardConfig",
+    "procurement.apps.ProcurementConfig",
+    "logistics.apps.LogisticsConfig",
+    "alerts.apps.AlertsConfig",
     "ai_copilot"
 ]
 

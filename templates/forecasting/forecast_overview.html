@@ -223,6 +223,14 @@
               </div>
               <button type="submit" class="btn btn-primary-ss btn-sm w-100">Save Record</button>
             </form>
+            <hr class="my-3">
+            <form method="post" action="{% url 'forecasting:import_csv' %}" enctype="multipart/form-data">
+              {% csrf_token %}
+              <label class="form-label small mb-1">Import Demand CSV</label>
+              <input type="file" name="csv_file" accept=".csv" class="form-control form-control-sm mb-2" required>
+              <div class="form-text small mb-2">Columns: <code>sku,date,units_demanded</code></div>
+              <button type="submit" class="btn btn-outline-secondary btn-sm w-100"><i class="bi bi-upload me-1"></i>Import CSV</button>
+            </form>
           </div>
         </div>
       </div>

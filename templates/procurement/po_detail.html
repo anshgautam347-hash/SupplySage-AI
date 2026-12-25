@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}{{ po.po_number }}{% endblock %}
+{% block page_title %}{{ po.po_number }}{% endblock %}
+{% block page_subtitle %}{{ po.product.name }} ({{ po.product.sku }}) from {{ po.supplier.name }}{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-7">
+    <div class="panel h-100">
+      <div class="panel-header">
+        <h2 class="panel-title">Order Summary</h2>
+        <span class="status-badge status-{{ po.status_badge }}">{{ po.get_status_display }}</span>
+      </div>
+      <div class="panel-body">
+        <div class="spec-list mb-3">
+          <div><div class="spec-label">Ordered Qty</div><div class="spec-value tabular-nums">{{ po.ordered_quantity }} units</div></div>
+          <div><div class="spec-label">Received / Outstanding</div><div class="spec-value tabular-nums">{{ po.received_quantity }} / {{ po.outstanding_quantity }} units</div></div>
+          <div><div class="spec-label">Unit Cost</div><div class="spec-value tabular-nums">${{ po.unit_cost|floatformat:2 }}</div></div>
+          <div><div class="spec-label">Total Cost</div><div class="spec-value tabular-nums">${{ po.total_cost|floatformat:2|intcomma }}</div></div>
+          <div><div class="spec-label">Expected Delivery</div><div class="spec-value tabular-nums">{{ po.expected_delivery_date|date:"Y-m-d"|default:"—" }}</div></div>
+          <div><div class="spec-label">Approved By</div><div class="spec-value">{{ po.approved_by.username|default:"Pending Approval" }}</div></div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 border-top pt-3">
+          {% if po.status == "DRAFT" or po.status == "PENDING_APPROVAL" %}
+            <form method="post" action="{% url 'procurement:approve' po.pk %}">{% csrf_token %}<button class="btn btn-primary-ss btn-sm">Approve PO</button></form>
+          {% endif %}
+          {% if po.status == "APPROVED" %}
+            <form method="post" action="{% url 'procurement:send' po.pk %}">{% csrf_token %}<button class="btn btn-outline-primary btn-sm">Mark Sent to Supplier</button></form>
+          {% endif %}
+          {% if po.status != "RECEIVED" and po.status != "CANCELLED" %}
+            <form method="post" action="{% url 'procurement:cancel' po.pk %}">{% csrf_token %}<button class="btn btn-outline-danger btn-sm">Cancel PO</button></form>
+          {% endif %}
+          <a href="{% url 'procurement:list' %}" class="btn btn-outline-secondary btn-sm ms-auto">Back to POs</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="panel h-100">
+      <div class="panel-header"><h2 class="panel-title">Record Goods Receipt</h2></div>
+      <div class="panel-body">
+        {% if po.status == "APPROVED" or po.status == "SENT" or po.status == "PARTIALLY_RECEIVED" %}
+          <form method="post" action="{% url 'procurement:receive' po.pk %}">
+            {% csrf_token %}
+            <div class="mb-2">
+              <label class="form-label">Receipt Reference (Unique)</label>
+              <input type="text" name="receipt_reference" class="form-control form-control-sm" placeholder="e.g. GRN-{{ today_iso }}-01" required>
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-6">
+                <label class="form-label">Qty Received (max {{ po.outstanding_quantity }})</label>
+                <input type="number" name="quantity_received" min="1" max="{{ po.outstanding_quantity }}" value="{{ po.outstanding_quantity }}" class="form-control form-control-sm" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label">Rejected Qty</label>
+                <input type="number" name="rejected_quantity" min="0" value="0" class="form-control form-control-sm">
+              </div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Notes</label>
+              <input type="text" name="notes" class="form-control form-control-sm" placeholder="Optional inspection notes">
+            </div>
+            <button type="submit" class="btn btn-primary-ss btn-sm w-100">Process Goods Receipt</button>
+          </form>
+        {% else %}
+          <p class="small text-muted mb-0">Goods receipt is available once this purchase order is Approved, Sent, or Partially Received.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-header"><h2 class="panel-title">Receipt History</h2></div>
+  {% if receipts %}
+    <div class="table-responsive">
+      <table class="table data-table align-middle">
+        <thead><tr><th>Reference</th><th>Date</th><th class="text-end">Received</th><th class="text-end">Rejected</th><th>By</th><th>Notes</th></tr></thead>
+        <tbody>
+          {% for r in receipts %}
+            <tr>
+              <td class="fw-semibold tabular-nums">{{ r.receipt_reference }}</td>
+              <td class="tabular-nums">{{ r.received_date|date:"Y-m-d" }}</td>
+              <td class="text-end tabular-nums text-success fw-semibold">+{{ r.quantity_received }}</td>
+              <td class="text-end tabular-nums">{{ r.rejected_quantity }}</td>
+              <td class="cell-secondary">{{ r.received_by.username|default:"System" }}</td>
+              <td class="cell-secondary">{{ r.notes|default:"—" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state py-3"><span class="small">No deliveries received against this PO yet.</span></div>
+  {% endif %}
+</div>
+{% endblock %}
