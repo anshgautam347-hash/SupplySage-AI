@@ -16,9 +16,9 @@
 <canvas id="bg-canvas" aria-hidden="true"></canvas>
 <div class="app-shell">
   <!-- Desktop Sidebar -->
-  <aside class="app-sidebar">
+  {% if user.is_authenticated %}<aside class="app-sidebar">
     {% include "includes/sidebar_nav.html" %}
-  </aside>
+  </aside>{% endif %}
 
   <!-- Mobile Offcanvas Sidebar -->
   <div class="offcanvas offcanvas-start text-bg-dark" tabindex="-1" id="mobileSidebar" aria-labelledby="mobileSidebarLabel" style="background-color: var(--ss-navy-dark) !important; width: 260px;">
