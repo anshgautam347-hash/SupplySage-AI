@@ -15,315 +15,329 @@
     </div>
   </div>
 {% else %}
-  <div class="row g-3">
-    <!-- Left: Controls Panel -->
+
+  <!-- Row 1: controls and assumptions on the left, results on the right. Both columns stretch to the same height. -->
+  <div class="row g-3 mb-3">
+
     <div class="col-lg-3">
-      <div class="panel sticky-lg-top" style="top: 72px;">
-        <div class="panel-header">
-          <h2 class="panel-title">Simulation Inputs</h2>
+      <div class="d-flex flex-column gap-3 h-100">
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Simulation Inputs</h2>
+          </div>
+          <div class="panel-body">
+            <form method="get" novalidate>
+              <div class="mb-3">
+                <label for="{{ form.product.id_for_label }}" class="form-label">{{ form.product.label }}</label>
+                {{ form.product }}
+              </div>
+              <div class="mb-3">
+                <label for="{{ form.demand_increase_pct.id_for_label }}" class="form-label">{{ form.demand_increase_pct.label }}</label>
+                {{ form.demand_increase_pct }}
+                <div class="form-text small">{{ form.demand_increase_pct.help_text }}</div>
+                {% for err in form.demand_increase_pct.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+              </div>
+              <div class="mb-3">
+                <label for="{{ form.supplier_delay_days.id_for_label }}" class="form-label">{{ form.supplier_delay_days.label }}</label>
+                {{ form.supplier_delay_days }}
+                <div class="form-text small">{{ form.supplier_delay_days.help_text }}</div>
+                {% for err in form.supplier_delay_days.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+              </div>
+              <div class="mb-3">
+                <label for="{{ form.duration_days.id_for_label }}" class="form-label">{{ form.duration_days.label }}</label>
+                {{ form.duration_days }}
+                <div class="form-text small">{{ form.duration_days.help_text }}</div>
+                {% for err in form.duration_days.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+              </div>
+              <div class="mb-3">
+                <label for="{{ form.iterations.id_for_label }}" class="form-label">{{ form.iterations.label }}</label>
+                {{ form.iterations }}
+                <div class="form-text small">{{ form.iterations.help_text }}</div>
+                {% for err in form.iterations.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+              </div>
+              <button type="submit" class="btn btn-primary-ss w-100">
+                <i class="bi bi-play-fill me-1"></i>Run Simulation
+              </button>
+            </form>
+          </div>
         </div>
-        <div class="panel-body">
-          <form method="get" novalidate>
-            <div class="mb-3">
-              <label for="{{ form.product.id_for_label }}" class="form-label">{{ form.product.label }}</label>
-              {{ form.product }}
-            </div>
-            <div class="mb-3">
-              <label for="{{ form.demand_increase_pct.id_for_label }}" class="form-label">{{ form.demand_increase_pct.label }}</label>
-              {{ form.demand_increase_pct }}
-              <div class="form-text small">{{ form.demand_increase_pct.help_text }}</div>
-              {% for err in form.demand_increase_pct.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-            </div>
-            <div class="mb-3">
-              <label for="{{ form.supplier_delay_days.id_for_label }}" class="form-label">{{ form.supplier_delay_days.label }}</label>
-              {{ form.supplier_delay_days }}
-              <div class="form-text small">{{ form.supplier_delay_days.help_text }}</div>
-              {% for err in form.supplier_delay_days.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-            </div>
-            <div class="mb-3">
-              <label for="{{ form.duration_days.id_for_label }}" class="form-label">{{ form.duration_days.label }}</label>
-              {{ form.duration_days }}
-              <div class="form-text small">{{ form.duration_days.help_text }}</div>
-              {% for err in form.duration_days.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-            </div>
-            <div class="mb-3">
-              <label for="{{ form.iterations.id_for_label }}" class="form-label">{{ form.iterations.label }}</label>
-              {{ form.iterations }}
-              <div class="form-text small">{{ form.iterations.help_text }}</div>
-              {% for err in form.iterations.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
-            </div>
-            <button type="submit" class="btn btn-primary-ss w-100">
-              <i class="bi bi-play-fill me-1"></i>Run Simulation
-            </button>
-          </form>
+
+        <div class="panel flex-grow-1">
+          <div class="panel-header">
+            <h2 class="panel-title">Simulation Assumptions &amp; Methodology</h2>
+          </div>
+          <div class="panel-body">
+            {% if comparison %}
+              <ul class="small text-secondary mb-0 ps-3">
+                {% for item in comparison.assumptions %}<li class="mb-2">{{ item }}</li>{% endfor %}
+                {% if mc_result %}
+                  <li class="mb-2">{{ mc_result.demand_info.note }}</li>
+                  <li class="mb-2">{{ mc_result.delay_info.note }}</li>
+                {% endif %}
+              </ul>
+            {% else %}
+              <p class="small text-muted mb-0">Run a simulation to see the assumptions behind the numbers.</p>
+            {% endif %}
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Right: Results Area -->
     <div class="col-lg-9">
-      {% if comparison %}
-        <div class="notice-bar mb-3">
-          <i class="bi bi-info-circle me-1 text-primary"></i>
-          {{ disclaimer }}
-        </div>
+      <div class="d-flex flex-column gap-3 h-100">
+        {% if comparison %}
+          <div class="notice-bar">
+            <i class="bi bi-info-circle me-1 text-primary"></i>
+            {{ disclaimer }}
+          </div>
 
-        <!-- Baseline vs Disrupted Summary -->
-        <div class="row g-3 mb-3">
-          <div class="col-md-6">
-            <div class="panel h-100">
+          <!-- Baseline vs Disrupted Summary -->
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div class="panel h-100">
+                <div class="panel-header">
+                  <h2 class="panel-title">Baseline Scenario</h2>
+                  <span class="status-badge {% if comparison.baseline.stockout_occurred %}status-danger{% else %}status-success{% endif %}">
+                    {{ comparison.baseline.stockout_status }}
+                  </span>
+                </div>
+                <div class="panel-body">
+                  <div class="spec-list">
+                    <div>
+                      <div class="spec-label">Projected Demand</div>
+                      <div class="spec-value tabular-nums">{{ comparison.baseline.projected_demand|floatformat:1 }} units</div>
+                    </div>
+                    <div>
+                      <div class="spec-label">Ending Stock</div>
+                      <div class="spec-value tabular-nums">{{ comparison.baseline.remaining_stock|floatformat:1 }} units</div>
+                    </div>
+                    <div>
+                      <div class="spec-label">Unmet Demand</div>
+                      <div class="spec-value tabular-nums">{{ comparison.baseline.unmet_demand|floatformat:1 }} units</div>
+                    </div>
+                    <div>
+                      <div class="spec-label">Lead Time</div>
+                      <div class="spec-value tabular-nums">{{ comparison.baseline.effective_lead_time_days }}d</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-md-6">
+              <div class="panel h-100">
+                <div class="panel-header">
+                  <h2 class="panel-title">Disrupted Scenario</h2>
+                  <span class="status-badge {% if comparison.scenario.stockout_occurred %}status-danger{% else %}status-success{% endif %}">
+                    {{ comparison.scenario.stockout_status }}
+                  </span>
+                </div>
+                <div class="panel-body">
+                  <div class="spec-list">
+                    <div>
+                      <div class="spec-label">Projected Demand</div>
+                      <div class="spec-value tabular-nums">{{ comparison.scenario.projected_demand|floatformat:1 }} <span class="small text-muted">({{ comparison.delta_projected_demand|stringformat:"+.1f" }})</span></div>
+                    </div>
+                    <div>
+                      <div class="spec-label">Ending Stock</div>
+                      <div class="spec-value tabular-nums">{{ comparison.scenario.remaining_stock|floatformat:1 }} <span class="small text-muted">({{ comparison.delta_remaining_stock|stringformat:"+.1f" }})</span></div>
+                    </div>
+                    <div>
+                      <div class="spec-label">Unmet Demand</div>
+                      <div class="spec-value tabular-nums {% if comparison.scenario.unmet_demand > 0 %}text-danger{% endif %}">{{ comparison.scenario.unmet_demand|floatformat:1 }} <span class="small text-muted">({{ comparison.delta_unmet_demand|stringformat:"+.1f" }})</span></div>
+                    </div>
+                    <div>
+                      <div class="spec-label">Effective Lead Time</div>
+                      <div class="spec-value tabular-nums">{{ comparison.scenario.effective_lead_time_days }}d</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Trajectory Chart -->
+          <div class="panel flex-grow-1">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Inventory Trajectory ({{ comparison.inputs.duration_days }} Days)</h2>
+                <p class="panel-subtitle">{{ comparison.product.name }} ({{ comparison.product.sku }})</p>
+              </div>
+            </div>
+            <div class="panel-body py-2">
+              {{ chart_div|safe }}
+            </div>
+          </div>
+
+          <!-- Monte Carlo Summary -->
+          {% if mc_result %}
+            <div class="panel">
               <div class="panel-header">
-                <h2 class="panel-title">Baseline Scenario</h2>
-                <span class="status-badge {% if comparison.baseline.stockout_occurred %}status-danger{% else %}status-success{% endif %}">
-                  {{ comparison.baseline.stockout_status }}
+                <div>
+                  <h2 class="panel-title">Monte Carlo Uncertainty Analysis</h2>
+                  <p class="panel-subtitle">{{ mc_result.inputs.iterations }} iterations &middot; Seed {{ mc_result.seed_used }} &middot; {{ mc_result.demand_info.source }}</p>
+                </div>
+                <span class="status-badge {% if mc_result.stockout_probability >= 0.4 %}status-danger{% elif mc_result.stockout_probability >= 0.15 %}status-warning{% else %}status-success{% endif %}">
+                  {{ mc_result.stockout_frequency_rate }}% Stockout Prob.
                 </span>
               </div>
               <div class="panel-body">
-                <div class="spec-list">
-                  <div>
-                    <div class="spec-label">Projected Demand</div>
-                    <div class="spec-value tabular-nums">{{ comparison.baseline.projected_demand|floatformat:1 }} units</div>
+                <div class="row g-2 mb-3">
+                  <div class="col-6 col-md-3">
+                    <div class="p-2 border rounded bg-light h-100">
+                      <div class="spec-label">Service Level</div>
+                      <div class="fw-bold tabular-nums">{% widthratio mc_result.service_level 1 100 %}%</div>
+                    </div>
                   </div>
-                  <div>
-                    <div class="spec-label">Ending Stock</div>
-                    <div class="spec-value tabular-nums">{{ comparison.baseline.remaining_stock|floatformat:1 }} units</div>
+                  <div class="col-6 col-md-3">
+                    <div class="p-2 border rounded bg-light h-100">
+                      <div class="spec-label">Avg Unmet Demand</div>
+                      <div class="fw-bold tabular-nums">{{ mc_result.average_unmet_demand|floatformat:1 }} units</div>
+                    </div>
                   </div>
-                  <div>
-                    <div class="spec-label">Unmet Demand</div>
-                    <div class="spec-value tabular-nums">{{ comparison.baseline.unmet_demand|floatformat:1 }} units</div>
+                  <div class="col-6 col-md-3">
+                    <div class="p-2 border rounded bg-light h-100">
+                      <div class="spec-label">Avg / Min Stock</div>
+                      <div class="fw-bold tabular-nums">{{ mc_result.average_inventory_level|floatformat:1 }} / {{ mc_result.minimum_inventory|floatformat:1 }}</div>
+                    </div>
                   </div>
-                  <div>
-                    <div class="spec-label">Lead Time</div>
-                    <div class="spec-value tabular-nums">{{ comparison.baseline.effective_lead_time_days }}d</div>
+                  <div class="col-6 col-md-3">
+                    <div class="p-2 border rounded bg-light h-100">
+                      <div class="spec-label">Avg Acq. Exposure</div>
+                      <div class="fw-bold tabular-nums">${{ mc_result.estimated_financial_exposure.average_unmet_demand_cost|floatformat:0|intcomma }}</div>
+                    </div>
                   </div>
+                </div>
+                <div class="small text-muted">
+                  <strong>P50:</strong> {{ mc_result.median_outcome.unmet_demand }} unmet ({{ mc_result.median_outcome.remaining_inventory }} left) &middot;
+                  <strong>P90:</strong> {{ mc_result.p90_outcome.unmet_demand }} unmet &middot;
+                  {% if mc_result.p95_outcome %}<strong>P95:</strong> {{ mc_result.p95_outcome.unmet_demand }} unmet (${{ mc_result.estimated_financial_exposure.p95_unmet_demand_cost|floatformat:0|intcomma }}) &middot;{% endif %}
+                  <strong>Avg Shortage:</strong> {{ mc_result.average_stockout_days }}d (max {{ mc_result.max_stockout_days }}d)
+                  {% if mc_result.uses_fallback_assumptions %}
+                    <span class="status-badge status-warning ms-1">Fallback Assumptions</span>
+                  {% endif %}
                 </div>
               </div>
             </div>
-          </div>
-
-          <div class="col-md-6">
-            <div class="panel h-100">
-              <div class="panel-header">
-                <h2 class="panel-title">Disrupted Scenario</h2>
-                <span class="status-badge {% if comparison.scenario.stockout_occurred %}status-danger{% else %}status-success{% endif %}">
-                  {{ comparison.scenario.stockout_status }}
-                </span>
-              </div>
-              <div class="panel-body">
-                <div class="spec-list">
-                  <div>
-                    <div class="spec-label">Projected Demand</div>
-                    <div class="spec-value tabular-nums">{{ comparison.scenario.projected_demand|floatformat:1 }} <span class="small text-muted">({{ comparison.delta_projected_demand|stringformat:"+.1f" }})</span></div>
-                  </div>
-                  <div>
-                    <div class="spec-label">Ending Stock</div>
-                    <div class="spec-value tabular-nums">{{ comparison.scenario.remaining_stock|floatformat:1 }} <span class="small text-muted">({{ comparison.delta_remaining_stock|stringformat:"+.1f" }})</span></div>
-                  </div>
-                  <div>
-                    <div class="spec-label">Unmet Demand</div>
-                    <div class="spec-value tabular-nums {% if comparison.scenario.unmet_demand > 0 %}text-danger{% endif %}">{{ comparison.scenario.unmet_demand|floatformat:1 }} <span class="small text-muted">({{ comparison.delta_unmet_demand|stringformat:"+.1f" }})</span></div>
-                  </div>
-                  <div>
-                    <div class="spec-label">Effective Lead Time</div>
-                    <div class="spec-value tabular-nums">{{ comparison.scenario.effective_lead_time_days }}d</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Trajectory Chart -->
-        <div class="panel mb-3">
-          <div class="panel-header">
-            <div>
-              <h2 class="panel-title">Inventory Trajectory ({{ comparison.inputs.duration_days }} Days)</h2>
-              <p class="panel-subtitle">{{ comparison.product.name }} ({{ comparison.product.sku }})</p>
-            </div>
-          </div>
-          <div class="panel-body py-2">
-            {{ chart_div|safe }}
-          </div>
-        </div>
-
-        <!-- Monte Carlo Summary -->
-        {% if mc_result %}
-          <div class="panel mb-3">
-            <div class="panel-header">
-              <div>
-                <h2 class="panel-title">Monte Carlo Uncertainty Analysis</h2>
-                <p class="panel-subtitle">{{ mc_result.inputs.iterations }} iterations &middot; Seed {{ mc_result.seed_used }} &middot; {{ mc_result.demand_info.source }}</p>
-              </div>
-              <span class="status-badge {% if mc_result.stockout_probability >= 0.4 %}status-danger{% elif mc_result.stockout_probability >= 0.15 %}status-warning{% else %}status-success{% endif %}">
-                {{ mc_result.stockout_frequency_rate }}% Stockout Prob.
-              </span>
-            </div>
-            <div class="panel-body">
-              <div class="row g-2 mb-3">
-                <div class="col-6 col-md-3">
-                  <div class="p-2 border rounded bg-light">
-                    <div class="spec-label">Service Level</div>
-                    <div class="fw-bold tabular-nums">{% widthratio mc_result.service_level 1 100 %}%</div>
-                  </div>
-                </div>
-                <div class="col-6 col-md-3">
-                  <div class="p-2 border rounded bg-light">
-                    <div class="spec-label">Avg Unmet Demand</div>
-                    <div class="fw-bold tabular-nums">{{ mc_result.average_unmet_demand|floatformat:1 }} units</div>
-                  </div>
-                </div>
-                <div class="col-6 col-md-3">
-                  <div class="p-2 border rounded bg-light">
-                    <div class="spec-label">Avg / Min Stock</div>
-                    <div class="fw-bold tabular-nums">{{ mc_result.average_inventory_level|floatformat:1 }} / {{ mc_result.minimum_inventory|floatformat:1 }}</div>
-                  </div>
-                </div>
-                <div class="col-6 col-md-3">
-                  <div class="p-2 border rounded bg-light">
-                    <div class="spec-label">Avg Acq. Exposure</div>
-                    <div class="fw-bold tabular-nums">${{ mc_result.estimated_financial_exposure.average_unmet_demand_cost|floatformat:0|intcomma }}</div>
-                  </div>
-                </div>
-              </div>
-              <div class="small text-muted">
-                <strong>P50:</strong> {{ mc_result.median_outcome.unmet_demand }} unmet ({{ mc_result.median_outcome.remaining_inventory }} left) &middot;
-                <strong>P90:</strong> {{ mc_result.p90_outcome.unmet_demand }} unmet &middot;
-                {% if mc_result.p95_outcome %}<strong>P95:</strong> {{ mc_result.p95_outcome.unmet_demand }} unmet (${{ mc_result.estimated_financial_exposure.p95_unmet_demand_cost|floatformat:0|intcomma }}) &middot;{% endif %}
-                <strong>Avg Shortage:</strong> {{ mc_result.average_stockout_days }}d (max {{ mc_result.max_stockout_days }}d)
-                {% if mc_result.uses_fallback_assumptions %}
-                  <span class="status-badge status-warning ms-1">Fallback Assumptions</span>
-                {% endif %}
-              </div>
+          {% endif %}
+        {% else %}
+          <div class="panel flex-grow-1">
+            <div class="empty-state h-100">
+              <i class="bi bi-graph-up-arrow"></i>
+              <h2 class="h6 fw-bold text-dark mt-2 mb-1">Your results appear here</h2>
+              <p class="small mb-0">Pick a product, set a demand change and supplier delay, then run the simulation.</p>
             </div>
           </div>
         {% endif %}
-
-        <!-- Strategy Comparison -->
-        {% if strategy_comparison %}
-          <div class="panel mb-3">
-            <div class="panel-header">
-              <div>
-                <h2 class="panel-title">Strategy Comparison (Common Random Numbers)</h2>
-                <p class="panel-subtitle">{{ strategy_comparison.comparison_deltas.summary }}</p>
-              </div>
-              <span class="status-badge status-info">Winner: {{ strategy_comparison.explanation.better_strategy_for_scenario }}</span>
-            </div>
-            <div class="table-responsive">
-              <table class="table data-table align-middle">
-                <thead>
-                  <tr>
-                    <th>Strategy</th>
-                    <th class="text-end">ROP</th>
-                    <th class="text-end">Stockout Prob.</th>
-                    <th class="text-end">Service Level</th>
-                    <th class="text-end">Avg Unmet</th>
-                    <th class="text-end">Avg Stock</th>
-                    <th class="text-end">Est. Holding</th>
-                    <th class="text-end">Total Exposure</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>
-                      <div class="cell-primary">Traditional</div>
-                      <div class="cell-secondary">MA + static reorder point</div>
-                    </td>
-                    <td class="text-end tabular-nums">{{ strategy_comparison.traditional.policy.reorder_point|floatformat:0 }}</td>
-                    <td class="text-end tabular-nums">{{ strategy_comparison.traditional.stockout_probability|floatformat:2 }}</td>
-                    <td class="text-end tabular-nums">{% widthratio strategy_comparison.traditional.service_level 1 100 %}%</td>
-                    <td class="text-end tabular-nums">{{ strategy_comparison.traditional.average_unmet_demand|floatformat:1 }}</td>
-                    <td class="text-end tabular-nums">{{ strategy_comparison.traditional.average_inventory|floatformat:1 }}</td>
-                    <td class="text-end tabular-nums">${{ strategy_comparison.traditional.financial_exposure.estimated_holding_cost|floatformat:0|intcomma }}</td>
-                    <td class="text-end tabular-nums">${{ strategy_comparison.traditional.financial_exposure.total_exposure_cost|floatformat:0|intcomma }}</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <div class="cell-primary">SupplySage</div>
-                      <div class="cell-secondary">Forecast + variance + supplier risk</div>
-                    </td>
-                    <td class="text-end tabular-nums">{{ strategy_comparison.supplysage.policy.reorder_point|floatformat:0 }}</td>
-                    <td class="text-end tabular-nums fw-semibold">{{ strategy_comparison.supplysage.stockout_probability|floatformat:2 }}</td>
-                    <td class="text-end tabular-nums fw-semibold">{% widthratio strategy_comparison.supplysage.service_level 1 100 %}%</td>
-                    <td class="text-end tabular-nums">{{ strategy_comparison.supplysage.average_unmet_demand|floatformat:1 }}</td>
-                    <td class="text-end tabular-nums">{{ strategy_comparison.supplysage.average_inventory|floatformat:1 }}</td>
-                    <td class="text-end tabular-nums">${{ strategy_comparison.supplysage.financial_exposure.estimated_holding_cost|floatformat:0|intcomma }}</td>
-                    <td class="text-end tabular-nums">${{ strategy_comparison.supplysage.financial_exposure.total_exposure_cost|floatformat:0|intcomma }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div class="panel-body border-top bg-light py-2 small text-secondary">
-              <div class="mb-1"><strong>Why they differ:</strong> {{ strategy_comparison.explanation.why_they_differ }}</div>
-              <div class="mb-1"><strong>Trade-offs:</strong> {{ strategy_comparison.explanation.trade_offs|join:" " }}</div>
-              <div class="text-muted"><strong>Confidence:</strong> {{ strategy_comparison.explanation.confidence_note }}</div>
-            </div>
-          </div>
-        {% endif %}
-
-        <!-- Assumptions (Progressive Disclosure) -->
-        <div class="panel mb-3">
-          <details>
-            <summary class="panel-header" style="cursor: pointer; list-style: none;">
-              <h2 class="panel-title">Simulation Assumptions &amp; Methodology</h2>
-              <i class="bi bi-chevron-down small text-muted"></i>
-            </summary>
-            <div class="panel-body">
-              <ul class="small text-secondary mb-0 ps-3">
-                {% for item in comparison.assumptions %}<li>{{ item }}</li>{% endfor %}
-                {% if mc_result %}
-                  <li>{{ mc_result.demand_info.note }}</li>
-                  <li>{{ mc_result.delay_info.note }}</li>
-                {% endif %}
-              </ul>
-            </div>
-          </details>
-        </div>
-
-        {% if portfolio_impacts %}
-          <div class="panel">
-            <div class="panel-header">
-              <div>
-                <h2 class="panel-title">Cross-Portfolio Stress Check</h2>
-                <p class="panel-subtitle">Deterministic impact across 6 SKUs using the same scenario inputs</p>
-              </div>
-            </div>
-            <div class="table-responsive">
-              <table class="table data-table align-middle">
-                <thead>
-                  <tr>
-                    <th>Product</th>
-                    <th class="text-end">Baseline End</th>
-                    <th class="text-end">Scenario End</th>
-                    <th class="text-end">Unmet Demand</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for comp in portfolio_impacts %}
-                    <tr>
-                      <td>
-                        <a href="?product={{ comp.product.pk }}&demand_increase_pct={{ comp.inputs.demand_increase_pct }}&supplier_delay_days={{ comp.inputs.supplier_delay_days }}&duration_days={{ comp.inputs.duration_days }}&iterations={{ mc_result.inputs.iterations|default:500 }}" class="cell-primary text-decoration-none">
-                          {{ comp.product.name }}
-                        </a>
-                        <span class="cell-secondary ms-1">({{ comp.product.sku }})</span>
-                      </td>
-                      <td class="text-end tabular-nums">{{ comp.baseline.remaining_stock|floatformat:1 }}</td>
-                      <td class="text-end tabular-nums">{{ comp.scenario.remaining_stock|floatformat:1 }}</td>
-                      <td class="text-end tabular-nums {% if comp.scenario.unmet_demand > 0 %}text-danger fw-semibold{% endif %}">{{ comp.scenario.unmet_demand|floatformat:1 }}</td>
-                      <td>
-                        <span class="status-badge {% if comp.scenario.stockout_occurred %}status-danger{% else %}status-success{% endif %}">
-                          {{ comp.scenario.stockout_status }}
-                        </span>
-                      </td>
-                    </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        {% endif %}
-      {% endif %}
+      </div>
     </div>
   </div>
+
+  {% if strategy_comparison %}
+    <!-- Row 2: strategy comparison, full width -->
+    <div class="panel mb-3">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Strategy Comparison (Common Random Numbers)</h2>
+          <p class="panel-subtitle">{{ strategy_comparison.comparison_deltas.summary }}</p>
+        </div>
+        <span class="status-badge status-info">Winner: {{ strategy_comparison.explanation.better_strategy_for_scenario }}</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table data-table align-middle">
+          <thead>
+            <tr>
+              <th>Strategy</th>
+              <th class="text-end">ROP</th>
+              <th class="text-end">Stockout Prob.</th>
+              <th class="text-end">Service Level</th>
+              <th class="text-end">Avg Unmet</th>
+              <th class="text-end">Avg Stock</th>
+              <th class="text-end">Est. Holding</th>
+              <th class="text-end">Total Exposure</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <div class="cell-primary">Traditional</div>
+                <div class="cell-secondary">MA + static reorder point</div>
+              </td>
+              <td class="text-end tabular-nums">{{ strategy_comparison.traditional.policy.reorder_point|floatformat:0 }}</td>
+              <td class="text-end tabular-nums">{{ strategy_comparison.traditional.stockout_probability|floatformat:2 }}</td>
+              <td class="text-end tabular-nums">{% widthratio strategy_comparison.traditional.service_level 1 100 %}%</td>
+              <td class="text-end tabular-nums">{{ strategy_comparison.traditional.average_unmet_demand|floatformat:1 }}</td>
+              <td class="text-end tabular-nums">{{ strategy_comparison.traditional.average_inventory|floatformat:1 }}</td>
+              <td class="text-end tabular-nums">${{ strategy_comparison.traditional.financial_exposure.estimated_holding_cost|floatformat:0|intcomma }}</td>
+              <td class="text-end tabular-nums">${{ strategy_comparison.traditional.financial_exposure.total_exposure_cost|floatformat:0|intcomma }}</td>
+            </tr>
+            <tr>
+              <td>
+                <div class="cell-primary">SupplySage</div>
+                <div class="cell-secondary">Forecast + variance + supplier risk</div>
+              </td>
+              <td class="text-end tabular-nums">{{ strategy_comparison.supplysage.policy.reorder_point|floatformat:0 }}</td>
+              <td class="text-end tabular-nums fw-semibold">{{ strategy_comparison.supplysage.stockout_probability|floatformat:2 }}</td>
+              <td class="text-end tabular-nums fw-semibold">{% widthratio strategy_comparison.supplysage.service_level 1 100 %}%</td>
+              <td class="text-end tabular-nums">{{ strategy_comparison.supplysage.average_unmet_demand|floatformat:1 }}</td>
+              <td class="text-end tabular-nums">{{ strategy_comparison.supplysage.average_inventory|floatformat:1 }}</td>
+              <td class="text-end tabular-nums">${{ strategy_comparison.supplysage.financial_exposure.estimated_holding_cost|floatformat:0|intcomma }}</td>
+              <td class="text-end tabular-nums">${{ strategy_comparison.supplysage.financial_exposure.total_exposure_cost|floatformat:0|intcomma }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="panel-body border-top bg-light py-2 small text-secondary">
+        <div class="mb-1"><strong>Why they differ:</strong> {{ strategy_comparison.explanation.why_they_differ }}</div>
+        <div class="mb-1"><strong>Trade-offs:</strong> {{ strategy_comparison.explanation.trade_offs|join:" " }}</div>
+        <div class="text-muted"><strong>Confidence:</strong> {{ strategy_comparison.explanation.confidence_note }}</div>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if portfolio_impacts %}
+    <!-- Row 3: cross-portfolio stress check, full width -->
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Cross-Portfolio Stress Check</h2>
+          <p class="panel-subtitle">Deterministic impact across {{ portfolio_impacts|length }} SKUs using the same scenario inputs</p>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table class="table data-table align-middle">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th class="text-end">Baseline End</th>
+              <th class="text-end">Scenario End</th>
+              <th class="text-end">Unmet Demand</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for comp in portfolio_impacts %}
+              <tr>
+                <td>
+                  <a href="?product={{ comp.product.pk }}&demand_increase_pct={{ comp.inputs.demand_increase_pct }}&supplier_delay_days={{ comp.inputs.supplier_delay_days }}&duration_days={{ comp.inputs.duration_days }}&iterations={{ mc_result.inputs.iterations|default:500 }}" class="cell-primary text-decoration-none">
+                    {{ comp.product.name }}
+                  </a>
+                  <span class="cell-secondary ms-1">({{ comp.product.sku }})</span>
+                </td>
+                <td class="text-end tabular-nums">{{ comp.baseline.remaining_stock|floatformat:1 }}</td>
+                <td class="text-end tabular-nums">{{ comp.scenario.remaining_stock|floatformat:1 }}</td>
+                <td class="text-end tabular-nums {% if comp.scenario.unmet_demand > 0 %}text-danger fw-semibold{% endif %}">{{ comp.scenario.unmet_demand|floatformat:1 }}</td>
+                <td>
+                  <span class="status-badge {% if comp.scenario.stockout_occurred %}status-danger{% else %}status-success{% endif %}">
+                    {{ comp.scenario.stockout_status }}
+                  </span>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
 {% endif %}
 {% endblock %}

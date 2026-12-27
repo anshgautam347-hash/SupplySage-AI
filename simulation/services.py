@@ -245,7 +245,7 @@ def build_simulation_plotly_chart(comparison: SimulationComparison) -> str:
         hovermode="x unified",
         legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0},
         margin={"l": 44, "r": 16, "t": 34, "b": 38},
-        height=300,
+        height=460,
         plot_bgcolor="rgba(0,0,0,0)",
         paper_bgcolor="rgba(0,0,0,0)",
     )
