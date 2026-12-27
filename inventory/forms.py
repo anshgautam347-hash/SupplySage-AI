@@ -8,13 +8,42 @@ from .models import Product
 
 
 class ProductForm(forms.ModelForm):
-    """Validated form for adding and editing inventory products."""
+    """Validated form for adding and editing inventory products.
+
+    The supplier is typed as a name. If the name is new for this workspace,
+    the supplier is created automatically using the product's lead time.
+    """
+
+    supplier_name = forms.CharField(
+        label="Supplier",
+        max_length=150,
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "Type supplier name, e.g., Sharma Electricals",
+                "list": "supplier-options",
+                "autocomplete": "off",
+            }
+        ),
+    )
 
     def __init__(self, *args, workspace=None, **kwargs):
         self.workspace = workspace
         super().__init__(*args, **kwargs)
-        if workspace is not None:
-            self.fields["supplier"].queryset = Supplier.objects.filter(workspace=workspace).order_by("name")
+        # The supplier FK is filled in from the typed name in clean().
+        self.fields["supplier"].required = False
+        self.fields["supplier"].widget = forms.HiddenInput()
+        if self.instance.pk and self.instance.supplier_id:
+            self.fields["supplier_name"].initial = self.instance.supplier.name
+
+    @property
+    def supplier_names(self):
+        """Existing supplier names for this workspace, used for suggestions."""
+        if self.workspace is None:
+            return []
+        return list(
+            Supplier.objects.filter(workspace=self.workspace).order_by("name").values_list("name", flat=True)
+        )
 
     class Meta:
         model = Product
@@ -37,9 +66,34 @@ class ProductForm(forms.ModelForm):
             "reorder_level": forms.NumberInput(attrs={"class": "form-control", "min": 0}),
             "unit_price": forms.NumberInput(attrs={"class": "form-control", "min": "0.00", "step": "0.01"}),
             "average_daily_demand": forms.NumberInput(attrs={"class": "form-control", "min": "0.00", "step": "0.01"}),
-            "supplier": forms.Select(attrs={"class": "form-select"}),
             "supplier_lead_time_days": forms.NumberInput(attrs={"class": "form-control", "min": 1, "max": 365}),
         }
+
+    def clean(self):
+        cleaned = super().clean()
+        name = (cleaned.get("supplier_name") or "").strip()
+        if not name:
+            self.add_error("supplier_name", "Please type the supplier name.")
+            return cleaned
+        if self.workspace is None:
+            self.add_error("supplier_name", "No workspace is linked to this account.")
+            return cleaned
+
+        supplier = Supplier.objects.filter(workspace=self.workspace, name__iexact=name).first()
+        if supplier is None:
+            lead_time = cleaned.get("supplier_lead_time_days") or 7
+            supplier = Supplier.objects.create(
+                workspace=self.workspace,
+                name=name,
+                contact_person="",
+                email="",
+                phone="",
+                location="",
+                average_delivery_time=min(max(lead_time, 1), 365),
+                reliability_score=Decimal("80.00"),
+            )
+        cleaned["supplier"] = supplier
+        return cleaned
 
     def clean_sku(self):
         sku = self.cleaned_data["sku"].strip().upper()

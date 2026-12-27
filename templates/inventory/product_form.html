@@ -41,7 +41,9 @@
             </div>
             <div class="col-md-6">
               <label for="{{ form.supplier.id_for_label }}" class="form-label">{{ form.supplier.label }} <span class="text-danger">*</span></label>
-              {{ form.supplier }}
+              {{ form.supplier_name }}
+<datalist id="supplier-options">{% for n in form.supplier_names %}<option value="{{ n }}">{% endfor %}</datalist>
+{% for err in form.supplier_name.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
               {% for err in form.supplier.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
             </div>
           </div>

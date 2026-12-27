@@ -49,7 +49,7 @@
           <a href="{% url 'workspaces:profile' %}" class="small text-muted d-none d-md-inline text-decoration-none" title="Account &amp; Workspace Settings">
             <i class="bi bi-person-circle me-1"></i>{{ user.username }}
           </a>
-          <form method="post" action="{% url 'logout' %}" class="m-0">
+          {% block page_actions %}{% endblock %}<form method="post" action="{% url 'logout' %}" class="m-0">
             {% csrf_token %}
             <button type="submit" class="btn btn-outline-secondary btn-sm">Sign Out</button>
           </form>
