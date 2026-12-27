@@ -2,8 +2,11 @@
 from django.contrib import admin
 from django.urls import include, path
 
+from dashboard.demo_view import demo_login
+
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("demo/", demo_login, name="demo"),
     path("accounts/", include("django.contrib.auth.urls")),
     path("workspaces/", include("workspaces.urls")),
     path("", include("dashboard.urls")),
