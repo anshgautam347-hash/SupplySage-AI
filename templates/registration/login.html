@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Sign In{% endblock %}
 {% block page_title %}Sign In{% endblock %}
 {% block page_subtitle %}Access inventory, supplier, and demand management tools{% endblock %}
@@ -8,7 +9,7 @@
   <div class="panel">
     <div class="panel-body p-4">
       <div class="d-flex align-items-center gap-2 mb-3">
-        <span class="sidebar-logo">SS</span>
+        <img src="{% static 'img/logo.svg' %}" alt="AKATSUKI X SupplySage logo" class="sidebar-logo">
         <div>
           <h2 class="h6 fw-bold mb-0">Operator Sign In</h2>
           <div class="cell-secondary">SupplySage AI Workspace</div>

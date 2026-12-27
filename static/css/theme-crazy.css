@@ -489,3 +489,20 @@ html[data-theme="dark"] .main-svg .bars .point path {
   }
 }
 
+
+/* Sidebar: full window height, scrolls inside itself so no item gets cut */
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+
+/* Sidebar: full window height, scrolls inside itself so no item gets cut */
+.app-sidebar {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100vh;
+  overflow-y: auto;
+}
