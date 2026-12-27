@@ -113,9 +113,12 @@ def calculate_supplier_performance(
     )
 
 
-def get_all_supplier_performance() -> List[SupplierPerformanceMetrics]:
+def get_all_supplier_performance(workspace=None) -> List[SupplierPerformanceMetrics]:
     """Return performance metrics for all suppliers sorted by measured on-time rate."""
-    suppliers = list(Supplier.objects.prefetch_related("delivery_records").all())
+    qs = Supplier.objects.prefetch_related("delivery_records").all()
+    if workspace is not None:
+        qs = qs.filter(workspace=workspace)
+    suppliers = list(qs)
     metrics = [
         calculate_supplier_performance(s, list(s.delivery_records.all()))
         for s in suppliers

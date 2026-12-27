@@ -6,6 +6,10 @@ from .models import Supplier
 class SupplierForm(forms.ModelForm):
     """Validated form for creating and updating supplier records."""
 
+    def __init__(self, *args, workspace=None, **kwargs):
+        self.workspace = workspace
+        super().__init__(*args, **kwargs)
+
     class Meta:
         model = Supplier
         fields = [
@@ -32,8 +36,12 @@ class SupplierForm(forms.ModelForm):
     def clean_name(self):
         name = self.cleaned_data["name"].strip()
         qs = Supplier.objects.filter(name__iexact=name)
+        if self.workspace is not None:
+            qs = qs.filter(workspace=self.workspace)
+        elif self.instance.workspace_id is not None:
+            qs = qs.filter(workspace_id=self.instance.workspace_id)
         if self.instance.pk:
             qs = qs.exclude(pk=self.instance.pk)
         if qs.exists():
-            raise forms.ValidationError("A supplier with this name already exists.")
+            raise forms.ValidationError("A supplier with this name already exists in your workspace.")
         return name

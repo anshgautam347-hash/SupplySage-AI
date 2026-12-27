@@ -1,7 +1,9 @@
+from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.shortcuts import render
 
 from dashboard.services import group_recommendations
+from workspaces.services import get_user_workspace
 
 from .services import (
     HEURISTIC_DISCLAIMER,
@@ -12,12 +14,14 @@ from .services import (
 )
 
 
+@login_required
 def risk_analysis(request):
-    """Display searchable, paginated inventory risk classifications and grouped recommendations."""
+    """Display searchable, paginated inventory risk classifications scoped to user's workspace."""
+    workspace = get_user_workspace(request.user)
     selected_level = request.GET.get("level", "").strip()
     query = request.GET.get("q", "").strip()
 
-    all_assessments = assess_all_products()
+    all_assessments = assess_all_products(workspace=workspace)
     counts = summarize_risk_counts(all_assessments)
     all_recommendations = generate_recommendations(all_assessments, limit=50)
     recommendation_groups = group_recommendations(all_recommendations, limit=6)

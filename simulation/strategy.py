@@ -19,6 +19,7 @@ from simulation.monte_carlo import (
     derive_demand_distribution,
     execute_vectorized_inventory_simulation,
     generate_stochastic_matrices,
+    get_pending_incoming_schedule,
 )
 from simulation.services import compute_replenishment_qty
 
@@ -285,28 +286,31 @@ def compare_inventory_strategies(
 
     trad_policy = _build_traditional_policy(product)
     sage_policy = _build_supplysage_policy(product, base_std=demand_info.base_daily_std)
+    scheduled_incoming = get_pending_incoming_schedule(product, sim_input.duration_days)
 
     trad_trace = execute_vectorized_inventory_simulation(
-        initial_stock=product.current_stock,
+        initial_stock=product.available_stock,
         reorder_threshold=trad_policy.reorder_point,
         replenishment_qty=trad_policy.replenishment_batch_size,
         demand_matrix=demand_matrix,
         lead_time_matrix=lead_time_matrix,
+        scheduled_incoming=scheduled_incoming,
     )
 
     sage_trace = execute_vectorized_inventory_simulation(
-        initial_stock=product.current_stock,
+        initial_stock=product.available_stock,
         reorder_threshold=sage_policy.reorder_point,
         replenishment_qty=sage_policy.replenishment_batch_size,
         demand_matrix=demand_matrix,
         lead_time_matrix=lead_time_matrix,
+        scheduled_incoming=scheduled_incoming,
     )
 
     unit_price = float(product.unit_price)
     trad_metrics = _summarize_strategy_trace(
         policy=trad_policy,
         trace=trad_trace,
-        initial_stock=product.current_stock,
+        initial_stock=product.available_stock,
         base_daily_mean=demand_info.base_daily_mean,
         unit_price=unit_price,
         iterations=sim_input.iterations,
@@ -315,7 +319,7 @@ def compare_inventory_strategies(
     sage_metrics = _summarize_strategy_trace(
         policy=sage_policy,
         trace=sage_trace,
-        initial_stock=product.current_stock,
+        initial_stock=product.available_stock,
         base_daily_mean=demand_info.base_daily_mean,
         unit_price=unit_price,
         iterations=sim_input.iterations,

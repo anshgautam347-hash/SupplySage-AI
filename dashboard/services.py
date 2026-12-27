@@ -27,10 +27,13 @@ def _two_line_label(text: str) -> str:
     return " ".join(words[:half]) + "<br>" + " ".join(words[half:])
 
 
-def build_inventory_distribution_chart() -> Optional[str]:
+def build_inventory_distribution_chart(workspace=None) -> Optional[str]:
     """Build a compact Plotly bar chart of inventory units and value by category."""
+    qs = Product.objects.all()
+    if workspace is not None:
+        qs = qs.filter(workspace=workspace)
     rows = list(
-        Product.objects.values("category")
+        qs.values("category")
         .annotate(
             total_units=Sum("current_stock"),
             total_value=Sum(
@@ -83,10 +86,13 @@ def build_inventory_distribution_chart() -> Optional[str]:
     )
 
 
-def build_demand_trend_chart() -> Optional[str]:
+def build_demand_trend_chart(workspace=None) -> Optional[str]:
     """Build a compact aggregated daily demand trend chart from DemandRecord rows."""
+    qs = DemandRecord.objects.all()
+    if workspace is not None:
+        qs = qs.filter(product__workspace=workspace)
     rows = list(
-        DemandRecord.objects.values("date")
+        qs.values("date")
         .annotate(total_demand=Sum("units_demanded"))
         .order_by("date")
     )
@@ -208,11 +214,20 @@ def group_recommendations(
     return result[:limit] if limit is not None else result
 
 
-def get_dashboard_context() -> Dict[str, Any]:
+def get_dashboard_context(workspace=None) -> Dict[str, Any]:
     """Compute compact dashboard KPIs, charts, alerts, and activity strictly from DB."""
     products_qs = Product.objects.select_related("supplier").all()
+    suppliers_qs = Supplier.objects.all()
+    activity_qs = InventoryActivity.objects.select_related("product", "performed_by").exclude(
+        action=InventoryActivity.ACTION_SEEDED
+    )
+    if workspace is not None:
+        products_qs = products_qs.filter(workspace=workspace)
+        suppliers_qs = suppliers_qs.filter(workspace=workspace)
+        activity_qs = activity_qs.filter(product__workspace=workspace)
+
     total_products = products_qs.count()
-    total_suppliers = Supplier.objects.count()
+    total_suppliers = suppliers_qs.count()
 
     aggregates = products_qs.aggregate(
         total_units=Sum("current_stock"),
@@ -239,13 +254,10 @@ def get_dashboard_context() -> Dict[str, Any]:
     recommendation_groups = group_recommendations(all_recommendations, limit=3)
 
     # 5 meaningful recent activities excluding demo-seeding events
-    recent_activities = (
-        InventoryActivity.objects.select_related("product", "performed_by")
-        .exclude(action=InventoryActivity.ACTION_SEEDED)[:5]
-    )
+    recent_activities = activity_qs[:5]
 
-    inventory_chart = build_inventory_distribution_chart()
-    demand_chart = build_demand_trend_chart()
+    inventory_chart = build_inventory_distribution_chart(workspace=workspace)
+    demand_chart = build_demand_trend_chart(workspace=workspace)
     risk_chart = build_compact_risk_donut(risk_counts) if assessments else None
 
     return {

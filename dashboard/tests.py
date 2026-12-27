@@ -1,20 +1,35 @@
 from decimal import Decimal
 
+from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
 from inventory.models import Product
 from suppliers.models import Supplier
+from workspaces.services import get_user_workspace
 
 
 class DashboardViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="dash_user", password="StrongPassword!123")
+        self.workspace = get_user_workspace(self.user)
+
     def test_empty_database_dashboard_renders_gracefully(self):
+        # Anonymous user sees landing page
+        anon = self.client.get(reverse("dashboard:index"))
+        self.assertEqual(anon.status_code, 200)
+        self.assertContains(anon, "Create Your Workspace")
+
+        # Authenticated user with empty workspace sees empty dashboard
+        self.client.force_login(self.user)
         resp = self.client.get(reverse("dashboard:index"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "No Supply Chain Records Yet")
 
     def test_populated_dashboard_calculates_real_db_kpis(self):
+        self.client.force_login(self.user)
         supplier = Supplier.objects.create(
+            workspace=self.workspace,
             name="Dash Supplier",
             contact_person="Morgan Cole",
             email="morgan@example.com",
@@ -24,6 +39,7 @@ class DashboardViewTests(TestCase):
             reliability_score=Decimal("89.00"),
         )
         Product.objects.create(
+            workspace=self.workspace,
             name="Widget Alpha",
             sku="DASH-01",
             category="Electronics",
@@ -35,6 +51,7 @@ class DashboardViewTests(TestCase):
             supplier_lead_time_days=8,
         )
         Product.objects.create(
+            workspace=self.workspace,
             name="Widget Beta",
             sku="DASH-02",
             category="Packaging",

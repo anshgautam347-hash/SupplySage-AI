@@ -7,6 +7,7 @@ from django.views.decorators.http import require_POST
 
 from inventory.models import Product
 from suppliers.models import Supplier
+from workspaces.services import get_user_workspace
 
 from .models import PurchaseOrder
 from .services import (
@@ -21,27 +22,30 @@ from .services import (
 )
 
 
+@login_required
 def procurement_dashboard(request):
-    """Display purchase orders and summary metrics."""
+    """Display purchase orders and summary metrics scoped to the user's workspace."""
+    workspace = get_user_workspace(request.user)
     status_filter = request.GET.get("status", "").strip()
-    orders_qs = PurchaseOrder.objects.select_related("supplier", "product")
+    orders_qs = PurchaseOrder.objects.select_related("supplier", "product").filter(workspace=workspace)
     if status_filter:
         orders_qs = orders_qs.filter(status=status_filter)
 
     paginator = Paginator(orders_qs, 12)
     page_obj = paginator.get_page(request.GET.get("page"))
 
+    base_qs = PurchaseOrder.objects.filter(workspace=workspace)
     summary = {
-        "total": PurchaseOrder.objects.count(),
-        "draft": PurchaseOrder.objects.filter(status=PurchaseOrder.STATUS_DRAFT).count(),
-        "active": PurchaseOrder.objects.filter(
+        "total": base_qs.count(),
+        "draft": base_qs.filter(status=PurchaseOrder.STATUS_DRAFT).count(),
+        "active": base_qs.filter(
             status__in=[
                 PurchaseOrder.STATUS_APPROVED,
                 PurchaseOrder.STATUS_SENT,
                 PurchaseOrder.STATUS_PARTIALLY_RECEIVED,
             ]
         ).count(),
-        "received": PurchaseOrder.objects.filter(status=PurchaseOrder.STATUS_RECEIVED).count(),
+        "received": base_qs.filter(status=PurchaseOrder.STATUS_RECEIVED).count(),
     }
 
     return render(
@@ -58,9 +62,11 @@ def procurement_dashboard(request):
     )
 
 
+@login_required
 def replenishment_planner(request):
-    """Evaluate all SKUs and display dynamic ROP, safety stock, EOQ, and PO creation."""
-    plan = build_replenishment_plan()
+    """Evaluate all SKUs in the user's workspace and display dynamic ROP, safety stock, EOQ."""
+    workspace = get_user_workspace(request.user)
+    plan = build_replenishment_plan(workspace=workspace)
     needs_count = sum(1 for r in plan if r.needs_replenishment)
     est_spend = sum(
         r.recommended_order_quantity * float(r.product.unit_price)
@@ -81,18 +87,23 @@ def replenishment_planner(request):
 
 @login_required
 def po_create(request):
-    """Create a draft purchase order manually or prefilled from a product recommendation."""
-    products = Product.objects.select_related("supplier").order_by("name")
-    suppliers = Supplier.objects.order_by("name")
+    """Create a draft purchase order inside the user's workspace."""
+    workspace = get_user_workspace(request.user)
+    products = Product.objects.select_related("supplier").filter(workspace=workspace).order_by("name")
+    suppliers = Supplier.objects.filter(workspace=workspace).order_by("name")
 
     initial_product_id = request.GET.get("product")
     initial_qty = request.GET.get("qty", "50")
-    selected_product = products.filter(pk=initial_product_id).first() if initial_product_id and initial_product_id.isdigit() else None
+    selected_product = (
+        products.filter(pk=initial_product_id).first()
+        if initial_product_id and initial_product_id.isdigit()
+        else None
+    )
     ranked_suppliers = rank_suppliers_for_product(selected_product) if selected_product else []
 
     if request.method == "POST":
-        product = get_object_or_404(Product, pk=request.POST.get("product"))
-        supplier = get_object_or_404(Supplier, pk=request.POST.get("supplier"))
+        product = get_object_or_404(Product.objects.filter(workspace=workspace), pk=request.POST.get("product"))
+        supplier = get_object_or_404(Supplier.objects.filter(workspace=workspace), pk=request.POST.get("supplier"))
         try:
             qty = int(request.POST.get("ordered_quantity", 0))
             po = create_purchase_order(
@@ -121,10 +132,14 @@ def po_create(request):
     )
 
 
+@login_required
 def po_detail(request, pk):
-    """View PO lifecycle, approval actions, supplier options, and partial goods receipts."""
+    """View PO lifecycle, approval actions, and partial goods receipts within workspace."""
+    workspace = get_user_workspace(request.user)
     po = get_object_or_404(
-        PurchaseOrder.objects.select_related("supplier", "product", "created_by", "approved_by"),
+        PurchaseOrder.objects.select_related("supplier", "product", "created_by", "approved_by").filter(
+            workspace=workspace
+        ),
         pk=pk,
     )
     receipts = po.receipts.select_related("received_by").all()
@@ -143,7 +158,8 @@ def po_detail(request, pk):
 @login_required
 @require_POST
 def po_approve(request, pk):
-    po = get_object_or_404(PurchaseOrder, pk=pk)
+    workspace = get_user_workspace(request.user)
+    po = get_object_or_404(PurchaseOrder.objects.filter(workspace=workspace), pk=pk)
     try:
         approve_purchase_order(po, request.user)
         messages.success(request, f"Purchase order {po.po_number} approved.")
@@ -155,7 +171,8 @@ def po_approve(request, pk):
 @login_required
 @require_POST
 def po_mark_sent(request, pk):
-    po = get_object_or_404(PurchaseOrder, pk=pk)
+    workspace = get_user_workspace(request.user)
+    po = get_object_or_404(PurchaseOrder.objects.filter(workspace=workspace), pk=pk)
     try:
         mark_po_sent(po)
         messages.success(request, f"Purchase order {po.po_number} marked as sent to supplier.")
@@ -167,7 +184,8 @@ def po_mark_sent(request, pk):
 @login_required
 @require_POST
 def po_cancel(request, pk):
-    po = get_object_or_404(PurchaseOrder, pk=pk)
+    workspace = get_user_workspace(request.user)
+    po = get_object_or_404(PurchaseOrder.objects.filter(workspace=workspace), pk=pk)
     try:
         cancel_purchase_order(po, request.user)
         messages.warning(request, f"Purchase order {po.po_number} cancelled.")
@@ -179,7 +197,8 @@ def po_cancel(request, pk):
 @login_required
 @require_POST
 def po_receive(request, pk):
-    po = get_object_or_404(PurchaseOrder, pk=pk)
+    workspace = get_user_workspace(request.user)
+    po = get_object_or_404(PurchaseOrder.objects.filter(workspace=workspace), pk=pk)
     try:
         qty = int(request.POST.get("quantity_received", 0))
         rejected = int(request.POST.get("rejected_quantity", 0) or 0)

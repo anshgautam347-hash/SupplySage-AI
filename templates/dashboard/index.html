@@ -28,9 +28,10 @@
       <p class="small mb-3">
         Add suppliers and products manually, or load demonstration records with <code>python manage.py seed_data</code>.
       </p>
-      <div class="d-flex justify-content-center gap-2">
+      <div class="d-flex justify-content-center gap-2 flex-wrap">
+        <a href="{% url 'inventory:onboarding' %}" class="btn btn-primary-ss btn-sm">Start Onboarding (Import / Sample)</a>
         <a href="{% url 'suppliers:create' %}" class="btn btn-outline-secondary btn-sm">Add Supplier</a>
-        <a href="{% url 'inventory:create' %}" class="btn btn-primary-ss btn-sm">Add Product</a>
+        <a href="{% url 'inventory:create' %}" class="btn btn-outline-secondary btn-sm">Add Product</a>
       </div>
     </div>
   </div>

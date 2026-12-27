@@ -8,6 +8,7 @@ from django.urls import reverse
 from forecasting.models import DemandRecord
 from inventory.models import Product
 from suppliers.models import Supplier
+from workspaces.services import get_user_workspace
 
 from .monte_carlo import (
     MonteCarloInput,
@@ -20,7 +21,10 @@ from .strategy import compare_inventory_strategies
 
 class ScenarioSimulationTests(TestCase):
     def setUp(self):
+        self.user = User.objects.create_user(username="scen_user", password="StrongPassword!123")
+        self.workspace = get_user_workspace(self.user)
         self.supplier = Supplier.objects.create(
+            workspace=self.workspace,
             name="Sim Supplier",
             contact_person="Taylor Ray",
             email="taylor@example.com",
@@ -30,6 +34,7 @@ class ScenarioSimulationTests(TestCase):
             reliability_score=Decimal("90.00"),
         )
         self.product = Product.objects.create(
+            workspace=self.workspace,
             name="Power Module",
             sku="SIM-01",
             category="Electronics",
@@ -56,6 +61,7 @@ class ScenarioSimulationTests(TestCase):
         self.assertEqual(len(comparison.scenario.daily_stock_series), 30)
 
     def test_simulator_view_renders(self):
+        self.client.force_login(self.user)
         resp = self.client.get(
             reverse("simulation:simulator"),
             {
@@ -73,7 +79,9 @@ class ScenarioSimulationTests(TestCase):
 class MonteCarloSimulationTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="simuser", password="StrongPassword!123")
+        self.workspace = get_user_workspace(self.user)
         self.supplier = Supplier.objects.create(
+            workspace=self.workspace,
             name="MC Supplier",
             contact_person="Jordan Lee",
             email="jordan@example.com",
@@ -83,6 +91,7 @@ class MonteCarloSimulationTests(TestCase):
             reliability_score=Decimal("82.00"),
         )
         self.product = Product.objects.create(
+            workspace=self.workspace,
             name="Industrial Controller",
             sku="MC-100",
             category="Electronics",
@@ -337,3 +346,37 @@ class StrategyComparisonTests(TestCase):
         self.assertIn("estimated_holding_cost", comp.supplysage.financial_exposure)
         self.assertGreaterEqual(comp.traditional.service_level, 0.0)
         self.assertLessEqual(comp.supplysage.service_level, 1.0)
+
+    def test_pending_po_and_empirical_supplier_delivery_records_used(self):
+        from django.utils import timezone
+        from procurement.services import approve_purchase_order, create_purchase_order
+        from suppliers.models import SupplierDeliveryRecord
+
+        today = timezone.localdate()
+        for offset in range(3):
+            SupplierDeliveryRecord.objects.create(
+                supplier=self.supplier,
+                product_sku=self.product.sku,
+                ordered_quantity=50,
+                received_quantity=50,
+                promised_delivery_date=today - timedelta(days=10 + offset),
+                actual_delivery_date=today - timedelta(days=8 + offset),  # +2d late
+                delivery_status=SupplierDeliveryRecord.STATUS_LATE,
+            )
+
+        user = User.objects.create_user(username="po_sim_u", password="StrongPassword!123")
+        po = create_purchase_order(
+            product=self.product,
+            supplier=self.supplier,
+            ordered_quantity=120,
+            expected_delivery_date=today + timedelta(days=3),
+            created_by=user,
+        )
+        approve_purchase_order(po, user)
+
+        res = run_monte_carlo_simulation(
+            self.product,
+            MonteCarloInput(iterations=50, duration_days=30, random_seed=42),
+        )
+        self.assertFalse(res.delay_info.is_fallback)
+        self.assertIn("Measured from 3 historical delivery record(s)", res.delay_info.note)

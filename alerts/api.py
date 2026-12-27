@@ -1,4 +1,6 @@
-from rest_framework import serializers, viewsets
+from rest_framework import permissions, serializers, viewsets
+
+from workspaces.services import get_user_workspace
 
 from .models import Alert
 
@@ -28,5 +30,12 @@ class AlertSerializer(serializers.ModelSerializer):
 
 
 class AlertViewSet(viewsets.ModelViewSet):
-    queryset = Alert.objects.select_related("product", "supplier").all()
     serializer_class = AlertSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        workspace = get_user_workspace(self.request.user)
+        return Alert.objects.select_related("product", "supplier").filter(workspace=workspace)
+
+    def perform_create(self, serializer):
+        serializer.save(workspace=get_user_workspace(self.request.user))

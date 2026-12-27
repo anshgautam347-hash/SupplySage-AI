@@ -109,7 +109,7 @@ def assess_product_risk(
     lead_time_demand = round(effective_daily_demand * lead_time, 1)
 
     if effective_daily_demand > 0:
-        days_remaining: Optional[float] = round(product.current_stock / effective_daily_demand, 1)
+        days_remaining: Optional[float] = round(product.available_stock / effective_daily_demand, 1)
     else:
         days_remaining = None
 
@@ -121,22 +121,26 @@ def assess_product_risk(
 
     supplier_reliability = float(product.supplier.reliability_score)
 
-    if product.current_stock == 0:
+    if product.available_stock == 0:
         risk_level = "High"
-        reasons.append("Current stock is 0 units (immediate stockout).")
-        contributing_factors.append("Zero on-hand inventory")
+        if product.current_stock > 0 and product.reserved_stock >= product.current_stock:
+            reasons.append(f"All {product.current_stock} physical unit(s) are reserved (0 available).")
+            contributing_factors.append("Zero unreserved inventory")
+        else:
+            reasons.append("Available stock is 0 units (immediate stockout).")
+            contributing_factors.append("Zero on-hand inventory")
         actions.append("Review emergency replenishment options with the supplier immediately.")
     elif days_remaining is not None and days_remaining <= lead_time:
         risk_level = "High"
         reasons.append(
-            f"Estimated {days_remaining} days of inventory remaining is at or below the "
-            f"{lead_time}-day supplier lead time."
+            f"Estimated {days_remaining} days of available inventory remaining ({product.available_stock} units) "
+            f"is at or below the {lead_time}-day supplier lead time."
         )
         contributing_factors.append(f"Stock cover ({days_remaining}d) <= lead time ({lead_time}d)")
         actions.append(
             f"Evaluate placing a manual replenishment review before stock depletes in ~{days_remaining} days."
         )
-    elif product.current_stock <= product.reorder_level and (
+    elif product.available_stock <= product.reorder_level and (
         days_remaining is not None and days_remaining <= lead_time * 1.25
     ):
         risk_level = "High"
@@ -235,10 +239,13 @@ def assess_product_risk(
     )
 
 
-def assess_all_products(products=None) -> List[RiskAssessment]:
+def assess_all_products(products=None, workspace=None) -> List[RiskAssessment]:
     """Run risk assessments across all products in a single demand-record query (no N+1)."""
     if products is None:
-        products = list(Product.objects.select_related("supplier").all())
+        qs = Product.objects.select_related("supplier").all()
+        if workspace is not None:
+            qs = qs.filter(workspace=workspace)
+        products = list(qs)
     else:
         products = list(products)
 

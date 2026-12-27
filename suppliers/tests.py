@@ -5,6 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from inventory.models import Product
+from workspaces.services import get_user_workspace
 
 from .models import Supplier
 
@@ -12,7 +13,9 @@ from .models import Supplier
 class SupplierCRUDTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="ops", password="StrongTestPassword!99")
+        self.workspace = get_user_workspace(self.user)
         self.supplier = Supplier.objects.create(
+            workspace=self.workspace,
             name="Nordic Parts",
             contact_person="Erik Holm",
             email="erik@nordic.example",
@@ -23,11 +26,11 @@ class SupplierCRUDTests(TestCase):
         )
 
     def test_supplier_list_and_create(self):
+        self.client.force_login(self.user)
         resp = self.client.get(reverse("suppliers:list"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Nordic Parts")
 
-        self.client.force_login(self.user)
         create_resp = self.client.post(
             reverse("suppliers:create"),
             data={
@@ -45,6 +48,7 @@ class SupplierCRUDTests(TestCase):
 
     def test_protected_error_when_deleting_supplier_with_products(self):
         Product.objects.create(
+            workspace=self.workspace,
             name="Linked Widget",
             sku="LNK-01",
             category="Parts",

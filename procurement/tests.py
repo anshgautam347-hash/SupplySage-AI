@@ -109,5 +109,6 @@ class ProcurementWorkflowTests(TestCase):
         self.assertEqual(self.product.in_transit_stock, 0)
 
     def test_procurement_views_render(self):
+        self.client.force_login(self.user)
         self.assertEqual(self.client.get(reverse("procurement:list")).status_code, 200)
         self.assertEqual(self.client.get(reverse("procurement:planner")).status_code, 200)

@@ -36,6 +36,13 @@ class Alert(models.Model):
         (TYPE_SIMULATION_RISK, "High-Risk Simulation Outcome"),
     ]
 
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="alerts",
+    )
     title = models.CharField(max_length=200)
     alert_type = models.CharField(max_length=32, choices=TYPE_CHOICES, db_index=True)
     severity = models.CharField(max_length=12, choices=SEVERITY_CHOICES, default=SEVERITY_MEDIUM, db_index=True)

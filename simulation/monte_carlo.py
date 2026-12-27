@@ -254,10 +254,45 @@ def derive_delay_uncertainty(
     product: Product,
     supplier_delay_days: int,
 ) -> DelayUncertaintyInfo:
-    """Derive supplier lead-time uncertainty from supplier reliability score."""
+    """
+    Derive supplier lead-time uncertainty from actual SupplierDeliveryRecord history
+    when >= 3 dated records exist; otherwise fall back to Supplier.reliability_score.
+    """
     base_lead = max(1, int(product.supplier_lead_time_days))
     delay_shock = max(0, int(supplier_delay_days))
     supplier = getattr(product, "supplier", None)
+
+    if supplier is not None:
+        from suppliers.models import SupplierDeliveryRecord
+
+        dated = [
+            (r.actual_delivery_date - r.promised_delivery_date).days
+            for r in SupplierDeliveryRecord.objects.filter(
+                supplier=supplier, actual_delivery_date__isnull=False
+            )
+        ]
+        if len(dated) >= 3:
+            late_delays = [d for d in dated if d > 0]
+            p_late = round(len(late_delays) / len(dated), 4)
+            mean_extra = (
+                round(sum(late_delays) / len(late_delays), 2)
+                if late_delays
+                else 1.0
+            )
+            rel_score = float(supplier.reliability_score) if supplier.reliability_score is not None else None
+            return DelayUncertaintyInfo(
+                base_lead_time_days=base_lead,
+                scenario_delay_days=delay_shock,
+                supplier_reliability_score=rel_score,
+                late_delivery_probability=p_late,
+                expected_extra_delay_when_late=max(1.0, mean_extra),
+                is_fallback=False,
+                note=(
+                    f"Measured from {len(dated)} historical delivery record(s) for '{supplier.name}': "
+                    f"{p_late * 100:.1f}% late rate, mean extra delay {mean_extra:.2f}d."
+                ),
+            )
+
     if supplier is None or supplier.reliability_score is None:
         return DelayUncertaintyInfo(
             base_lead_time_days=base_lead,
@@ -267,8 +302,8 @@ def derive_delay_uncertainty(
             expected_extra_delay_when_late=max(1.0, round(base_lead * 0.25, 2)),
             is_fallback=True,
             note=(
-                "Supplier reliability unavailable; fallback 15% late-delivery probability "
-                "applied to replenishment orders."
+                "Supplier delivery history and reliability unavailable; fallback 15% late-delivery "
+                "probability applied to replenishment orders."
             ),
         )
 
@@ -281,13 +316,51 @@ def derive_delay_uncertainty(
         supplier_reliability_score=rel_score,
         late_delivery_probability=p_late,
         expected_extra_delay_when_late=mean_extra,
-        is_fallback=False,
+        is_fallback=True,
         note=(
-            f"Supplier '{supplier.name}' reliability score is {rel_score:.2f}%, giving a "
-            f"{p_late * 100:.2f}% chance per order of an additional Poisson delay "
-            f"(mean {mean_extra:.2f} days) on top of {base_lead + delay_shock} days expected lead time."
+            f"Insufficient delivery history (<3 records); using configured supplier '{supplier.name}' "
+            f"reliability score ({rel_score:.2f}% -> {p_late * 100:.2f}% late chance, mean {mean_extra:.2f}d) "
+            f"on top of {base_lead + delay_shock}d expected lead time."
         ),
     )
+
+
+def get_pending_incoming_schedule(product: Product, duration_days: int) -> Dict[int, float]:
+    """
+    Read-only lookup of open approved/sent/partial purchase orders for this product,
+    returning {arrival_day_1_indexed: quantity}.
+    """
+    from django.utils import timezone
+    from procurement.models import PurchaseOrder
+
+    schedule: Dict[int, float] = {}
+    today = timezone.localdate()
+    open_pos = PurchaseOrder.objects.filter(
+        product=product,
+        status__in=[
+            PurchaseOrder.STATUS_APPROVED,
+            PurchaseOrder.STATUS_SENT,
+            PurchaseOrder.STATUS_PARTIALLY_RECEIVED,
+        ],
+    )
+    total_scheduled = 0
+    for po in open_pos:
+        out = po.outstanding_quantity
+        if out <= 0:
+            continue
+        if po.expected_delivery_date:
+            day_idx = max(1, (po.expected_delivery_date - today).days)
+        else:
+            day_idx = max(1, int(product.supplier_lead_time_days))
+        if day_idx <= duration_days:
+            schedule[day_idx] = schedule.get(day_idx, 0.0) + float(out)
+        total_scheduled += out
+
+    if total_scheduled == 0 and product.in_transit_stock > 0:
+        fallback_day = min(duration_days, max(1, int(product.supplier_lead_time_days)))
+        schedule[fallback_day] = float(product.in_transit_stock)
+
+    return schedule
 
 
 def generate_stochastic_matrices(
@@ -339,6 +412,7 @@ def execute_vectorized_inventory_simulation(
     replenishment_qty: float,
     demand_matrix: np.ndarray,
     lead_time_matrix: np.ndarray,
+    scheduled_incoming: Optional[Dict[int, float]] = None,
 ) -> VectorizedSimulationTrace:
     """
     Run vectorized day-by-day simulation across all Monte Carlo iterations simultaneously.
@@ -360,6 +434,12 @@ def execute_vectorized_inventory_simulation(
     units_received = np.zeros(iterations, dtype=float)
 
     for day in range(1, duration_days + 1):
+        # 0. Receive any pending incoming purchase orders scheduled for today
+        if scheduled_incoming and day in scheduled_incoming:
+            qty_in = scheduled_incoming[day]
+            stock += qty_in
+            units_received += qty_in
+
         # 1. Receive scheduled deliveries
         arriving_mask = arrival_day == day
         if np.any(arriving_mask):
@@ -443,12 +523,15 @@ def run_monte_carlo_simulation(
         rng=rng,
     )
 
+    scheduled_incoming = get_pending_incoming_schedule(product, sim_input.duration_days)
+
     trace = execute_vectorized_inventory_simulation(
-        initial_stock=product.current_stock,
+        initial_stock=product.available_stock,
         reorder_threshold=float(product.reorder_level),
         replenishment_qty=float(replenishment_qty),
         demand_matrix=demand_matrix,
         lead_time_matrix=lead_time_matrix,
+        scheduled_incoming=scheduled_incoming,
     )
 
     stockout_count = int(np.sum(trace.stockout_occurred))

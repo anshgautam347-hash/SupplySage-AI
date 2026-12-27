@@ -1,6 +1,8 @@
+from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 
 from inventory.models import Product
+from workspaces.services import get_user_workspace
 
 from .forms import ScenarioSimulationForm
 from .monte_carlo import DEFAULT_ITERATIONS, MonteCarloInput, run_monte_carlo_simulation
@@ -13,9 +15,11 @@ from .services import (
 from .strategy import compare_inventory_strategies
 
 
+@login_required
 def simulator_view(request):
-    """Interactive deterministic, Monte Carlo, and strategy-comparison simulator."""
-    products = Product.objects.select_related("supplier").order_by("name")
+    """Interactive deterministic, Monte Carlo, and strategy-comparison simulator scoped to workspace."""
+    workspace = get_user_workspace(request.user)
+    products = Product.objects.select_related("supplier").filter(workspace=workspace).order_by("name")
     comparison = None
     mc_result = None
     strategy_comparison = None
@@ -35,6 +39,7 @@ def simulator_view(request):
                     "iterations": DEFAULT_ITERATIONS,
                 }
             )
+        form.fields["product"].queryset = products
 
         selected_product = None
         sim_input = None
@@ -74,6 +79,7 @@ def simulator_view(request):
                 portfolio_impacts.append(run_product_simulation(prod, sim_input))
     else:
         form = ScenarioSimulationForm()
+        form.fields["product"].queryset = products
 
     return render(
         request,

@@ -46,9 +46,9 @@
 
       <div class="d-flex align-items-center gap-2">
         {% if user.is_authenticated %}
-          <span class="small text-muted d-none d-md-inline">
+          <a href="{% url 'workspaces:profile' %}" class="small text-muted d-none d-md-inline text-decoration-none" title="Account &amp; Workspace Settings">
             <i class="bi bi-person-circle me-1"></i>{{ user.username }}
-          </span>
+          </a>
           <form method="post" action="{% url 'logout' %}" class="m-0">
             {% csrf_token %}
             <button type="submit" class="btn btn-outline-secondary btn-sm">Sign Out</button>

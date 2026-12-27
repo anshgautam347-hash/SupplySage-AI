@@ -6,9 +6,10 @@ from django.test import TestCase
 from django.urls import reverse
 
 from ai_copilot.intent import validate_intent
-from ai_copilot.resolver import ProductNotFoundError
+from ai_copilot.resolver import AmbiguousProductError, ProductNotFoundError
 from inventory.models import Product
 from suppliers.models import Supplier
+from workspaces.services import get_user_workspace
 
 
 class IntentTests(TestCase):
@@ -122,3 +123,29 @@ class OrchestratorTests(TestCase):
         )
         self.assertEqual(resp.status_code, 503)
         self.assertIn("error", resp.json())
+
+    @patch("ai_copilot.orchestrator.ask_gemini", return_value='{"intent": "unsupported"}')
+    def test_unrelated_question_is_rejected(self, _mock):
+        from ai_copilot.orchestrator import answer
+        with self.assertRaises(ValueError):
+            answer("What is the weather in Tokyo?")
+
+    def test_ambiguous_product_name_raises_error(self):
+        ws = get_user_workspace(self.user)
+        sup = Supplier.objects.create(
+            workspace=ws, name="Amb Sup", contact_person="A", email="a@a.com",
+            phone="1", location="NY", average_delivery_time=5, reliability_score=Decimal("90"),
+        )
+        Product.objects.create(
+            workspace=ws, name="Alpha Valve", sku="AMB-1", category="Parts", current_stock=10,
+            reorder_level=5, unit_price=Decimal("5"), average_daily_demand=Decimal("1"),
+            supplier=sup, supplier_lead_time_days=5,
+        )
+        Product.objects.create(
+            workspace=ws, name="Beta Valve", sku="AMB-2", category="Parts", current_stock=10,
+            reorder_level=5, unit_price=Decimal("5"), average_daily_demand=Decimal("1"),
+            supplier=sup, supplier_lead_time_days=5,
+        )
+        from ai_copilot.resolver import resolve_product
+        with self.assertRaises(AmbiguousProductError):
+            resolve_product("Valve", workspace=ws)

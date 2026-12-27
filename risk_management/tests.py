@@ -1,10 +1,12 @@
 from decimal import Decimal
 
+from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
 from inventory.models import Product
 from suppliers.models import Supplier
+from workspaces.services import get_user_workspace
 
 from .financial import analyze_financial_impact
 from .services import (
@@ -89,6 +91,8 @@ class RiskDetectionTests(TestCase):
         self.assertTrue(len(recs) >= 1)
 
     def test_risk_analysis_view(self):
+        user = User.objects.create_user(username="risk_view_user", password="StrongPassword!123")
+        self.client.force_login(user)
         resp = self.client.get(reverse("risk_management:analysis"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Risk Analysis")
@@ -97,7 +101,10 @@ class RiskDetectionTests(TestCase):
 
 class FinancialImpactAndRecommendationsTests(TestCase):
     def setUp(self):
+        self.user = User.objects.create_user(username="fin_user", password="StrongPassword!123")
+        self.workspace = get_user_workspace(self.user)
         self.reliable_supplier = Supplier.objects.create(
+            workspace=self.workspace,
             name="Fin Reliable Vendor",
             contact_person="Pat Green",
             email="patf@example.com",
@@ -107,6 +114,7 @@ class FinancialImpactAndRecommendationsTests(TestCase):
             reliability_score=Decimal("95.00"),
         )
         self.unreliable_supplier = Supplier.objects.create(
+            workspace=self.workspace,
             name="Fin Watch Vendor",
             contact_person="Chris Red",
             email="chrisf@example.com",
@@ -211,7 +219,9 @@ class FinancialImpactAndRecommendationsTests(TestCase):
             self.assertIn("mc_stockout_probability", rec.supporting_metrics)
 
     def test_financial_and_recommendations_api_endpoints(self):
+        self.client.force_login(self.user)
         prod = Product.objects.create(
+            workspace=self.workspace,
             name="API Item",
             sku="API-01",
             category="Electronics",

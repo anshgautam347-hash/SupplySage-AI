@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Workspace Onboarding{% endblock %}
+{% block page_title %}Workspace Onboarding{% endblock %}
+{% block page_subtitle %}Set up your private supply-chain workspace in minutes{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-md-4">
+    <div class="panel h-100">
+      <div class="panel-body p-4 d-flex flex-column">
+        <div class="mb-2"><i class="bi bi-file-earmark-arrow-up fs-3 text-primary"></i></div>
+        <h2 class="h6 fw-bold">1. Bulk Import (CSV / Excel)</h2>
+        <p class="small text-muted flex-grow-1">
+          Download our template, upload your existing catalog, preview row-level validation, and import safely in one transaction.
+        </p>
+        <a href="{% url 'inventory:import' %}" class="btn btn-primary-ss btn-sm w-100">Open Bulk Importer</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="panel h-100">
+      <div class="panel-body p-4 d-flex flex-column">
+        <div class="mb-2"><i class="bi bi-plus-square fs-3 text-primary"></i></div>
+        <h2 class="h6 fw-bold">2. Add Suppliers &amp; SKUs Manually</h2>
+        <p class="small text-muted flex-grow-1">
+          Register your suppliers first, then add products one by one with lead times, reorder levels, and demand baselines.
+        </p>
+        <div class="d-flex gap-2">
+          <a href="{% url 'suppliers:create' %}" class="btn btn-outline-secondary btn-sm flex-grow-1">Add Supplier</a>
+          <a href="{% url 'inventory:create' %}" class="btn btn-outline-primary btn-sm flex-grow-1">Add Product</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="panel h-100">
+      <div class="panel-body p-4 d-flex flex-column">
+        <div class="mb-2"><i class="bi bi-database-add fs-3 text-primary"></i></div>
+        <h2 class="h6 fw-bold">3. Load Sample Dataset <span class="demo-tag ms-1">Demo</span></h2>
+        <p class="small text-muted flex-grow-1">
+          Populate 3 sample suppliers, 5 clearly labelled demo products, and 21 days of demand history strictly inside your workspace.
+        </p>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="load_sample">
+          <button type="submit" class="btn btn-outline-secondary btn-sm w-100">Load Sample Dataset</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

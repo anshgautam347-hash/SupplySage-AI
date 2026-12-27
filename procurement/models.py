@@ -30,6 +30,13 @@ class PurchaseOrder(models.Model):
         (STATUS_CANCELLED, "Cancelled"),
     ]
 
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="purchase_orders",
+    )
     po_number = models.CharField(max_length=40, unique=True, db_index=True)
     supplier = models.ForeignKey(
         Supplier,

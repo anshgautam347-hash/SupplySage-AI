@@ -5,15 +5,20 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from procurement.models import PurchaseOrder
+from workspaces.services import get_user_workspace
 
 from .models import Shipment
 from .services import analyze_shipment_delay_impact, plan_route_options
 
 
+@login_required
 def logistics_dashboard(request):
-    """Display active, delayed, and upcoming shipments with shortage impact flags."""
+    """Display active, delayed, and upcoming shipments scoped to the user's workspace."""
+    workspace = get_user_workspace(request.user)
     status_filter = request.GET.get("status", "").strip()
-    shipments_qs = Shipment.objects.select_related("supplier", "purchase_order", "purchase_order__product")
+    shipments_qs = Shipment.objects.select_related(
+        "supplier", "purchase_order", "purchase_order__product"
+    ).filter(workspace=workspace)
     if status_filter:
         shipments_qs = shipments_qs.filter(status=status_filter)
 
@@ -25,17 +30,18 @@ def logistics_dashboard(request):
             if impact.causes_stockout_risk:
                 high_risk_shipments.append(impact)
 
+    base_qs = Shipment.objects.filter(workspace=workspace)
     summary = {
-        "total": Shipment.objects.count(),
-        "active": Shipment.objects.filter(
+        "total": base_qs.count(),
+        "active": base_qs.filter(
             status__in=[
                 Shipment.STATUS_DISPATCHED,
                 Shipment.STATUS_IN_TRANSIT,
                 Shipment.STATUS_OUT_FOR_DELIVERY,
             ]
         ).count(),
-        "delayed": Shipment.objects.filter(status=Shipment.STATUS_DELAYED).count(),
-        "delivered": Shipment.objects.filter(status=Shipment.STATUS_DELIVERED).count(),
+        "delayed": base_qs.filter(status=Shipment.STATUS_DELAYED).count(),
+        "delivered": base_qs.filter(status=Shipment.STATUS_DELIVERED).count(),
     }
 
     return render(
@@ -54,12 +60,15 @@ def logistics_dashboard(request):
 
 @login_required
 def shipment_create(request):
-    """Create a shipment linked to an existing purchase order."""
-    orders = PurchaseOrder.objects.select_related("supplier", "product").exclude(
-        status=PurchaseOrder.STATUS_CANCELLED
+    """Create a shipment linked to an existing purchase order inside user's workspace."""
+    workspace = get_user_workspace(request.user)
+    orders = (
+        PurchaseOrder.objects.select_related("supplier", "product")
+        .filter(workspace=workspace)
+        .exclude(status=PurchaseOrder.STATUS_CANCELLED)
     )
     if request.method == "POST":
-        po = get_object_or_404(PurchaseOrder, pk=request.POST.get("purchase_order"))
+        po = get_object_or_404(PurchaseOrder.objects.filter(workspace=workspace), pk=request.POST.get("purchase_order"))
         ref = request.POST.get("reference", "").strip().upper()
         origin = request.POST.get("origin", "").strip() or po.supplier.location
         destination = request.POST.get("destination", "").strip() or "Primary Warehouse"
@@ -73,6 +82,7 @@ def shipment_create(request):
             messages.error(request, f"Shipment reference '{ref}' already exists.")
         else:
             shipment = Shipment.objects.create(
+                workspace=workspace,
                 reference=ref,
                 purchase_order=po,
                 supplier=po.supplier,
@@ -93,10 +103,14 @@ def shipment_create(request):
     )
 
 
+@login_required
 def shipment_detail(request, pk):
     """View shipment timeline, delay impact analysis, and route planning options."""
+    workspace = get_user_workspace(request.user)
     shipment = get_object_or_404(
-        Shipment.objects.select_related("supplier", "purchase_order", "purchase_order__product"),
+        Shipment.objects.select_related("supplier", "purchase_order", "purchase_order__product").filter(
+            workspace=workspace
+        ),
         pk=pk,
     )
     impact = analyze_shipment_delay_impact(shipment)
@@ -117,7 +131,8 @@ def shipment_detail(request, pk):
 @login_required
 @require_POST
 def shipment_update_status(request, pk):
-    shipment = get_object_or_404(Shipment, pk=pk)
+    workspace = get_user_workspace(request.user)
+    shipment = get_object_or_404(Shipment.objects.filter(workspace=workspace), pk=pk)
     new_status = request.POST.get("status", "")
     valid_statuses = {code for code, _ in Shipment.STATUS_CHOICES}
     if new_status in valid_statuses:
@@ -139,6 +154,7 @@ def shipment_update_status(request, pk):
 
                 impact = analyze_shipment_delay_impact(shipment)
                 create_alert_with_dedupe(
+                    workspace=workspace,
                     title=f"Delayed Shipment: {shipment.reference} ({impact.product_sku})",
                     alert_type="SHIPMENT_DELAY",
                     severity="HIGH" if impact.causes_stockout_risk else "MEDIUM",

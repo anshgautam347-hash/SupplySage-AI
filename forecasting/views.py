@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from inventory.models import InventoryActivity, Product
+from workspaces.services import get_user_workspace
 
 from .evaluation import evaluate_product_forecasts
 from .forms import DemandRecordForm
@@ -19,9 +20,11 @@ from .services import (
 )
 
 
+@login_required
 def forecast_overview(request):
-    """Display interactive demand forecasting view for a selected product."""
-    products = Product.objects.select_related("supplier").order_by("name")
+    """Display interactive demand forecasting view scoped strictly to the user's workspace."""
+    workspace = get_user_workspace(request.user)
+    products = Product.objects.select_related("supplier").filter(workspace=workspace).order_by("name")
     selected_product = None
     forecast = None
     evaluation = None
@@ -37,7 +40,6 @@ def forecast_overview(request):
         if product_id and product_id.isdigit():
             selected_product = products.filter(pk=int(product_id)).first()
         if selected_product is None:
-            # Prefer a product that already has demand history so initial load shows a chart
             selected_product = (
                 products.filter(demand_records__isnull=False).distinct().first()
                 or products.first()
@@ -64,6 +66,7 @@ def forecast_overview(request):
     demand_form = DemandRecordForm(
         initial={"product": selected_product.pk if selected_product else None}
     )
+    demand_form.fields["product"].queryset = products
 
     return render(
         request,
@@ -86,17 +89,22 @@ def forecast_overview(request):
 @login_required
 @require_POST
 def add_demand_record(request):
-    """Log or update a historical daily demand observation."""
+    """Log or update a historical daily demand observation strictly within user's workspace."""
+    workspace = get_user_workspace(request.user)
     product_id = request.POST.get("product")
     date_val = request.POST.get("date")
-    units_val = request.POST.get("units_demanded")
 
-    product = get_object_or_404(Product, pk=product_id) if product_id and product_id.isdigit() else None
+    product = (
+        get_object_or_404(Product.objects.filter(workspace=workspace), pk=product_id)
+        if product_id and product_id.isdigit()
+        else None
+    )
     existing = None
     if product and date_val:
         existing = DemandRecord.objects.filter(product=product, date=date_val).first()
 
     form = DemandRecordForm(request.POST, instance=existing)
+    form.fields["product"].queryset = Product.objects.filter(workspace=workspace)
     if form.is_valid():
         record = form.save()
         InventoryActivity.objects.create(
@@ -122,8 +130,9 @@ def add_demand_record(request):
 @login_required
 @require_POST
 def load_sample_demand(request, product_id):
-    """Load 30 days of sample historical demand for the selected product."""
-    product = get_object_or_404(Product, pk=product_id)
+    """Load 30 days of sample historical demand for a product inside user's workspace."""
+    workspace = get_user_workspace(request.user)
+    product = get_object_or_404(Product.objects.filter(workspace=workspace), pk=product_id)
     created = load_sample_demand_for_product(product, days=30)
     if created > 0:
         messages.success(
@@ -141,7 +150,8 @@ def load_sample_demand(request, product_id):
 @login_required
 @require_POST
 def import_demand_csv(request):
-    """Import historical daily demand records from a validated CSV upload."""
+    """Import historical daily demand records scoped strictly to user's workspace."""
+    workspace = get_user_workspace(request.user)
     upload = request.FILES.get("csv_file")
     if not upload:
         messages.error(request, "Please select a CSV file with columns: sku,date,units_demanded.")
@@ -159,7 +169,7 @@ def import_demand_csv(request):
         messages.error(request, "CSV header must contain: sku, date, units_demanded.")
         return redirect("forecasting:overview")
 
-    products_by_sku = {p.sku.upper(): p for p in Product.objects.all()}
+    products_by_sku = {p.sku.upper(): p for p in Product.objects.filter(workspace=workspace)}
     created_count = 0
     updated_count = 0
     errors = []
@@ -172,7 +182,7 @@ def import_demand_csv(request):
 
         product = products_by_sku.get(sku)
         if not product:
-            errors.append(f"Row {row_num}: unknown SKU '{sku}'")
+            errors.append(f"Row {row_num}: unknown SKU '{sku}' in your workspace")
             continue
         try:
             rec_date = datetime.strptime(date_str, "%Y-%m-%d").date()

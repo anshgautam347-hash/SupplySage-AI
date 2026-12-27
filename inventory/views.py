@@ -1,14 +1,28 @@
+import base64
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import DecimalField, ExpressionWrapper, F, Q, Sum
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
 from risk_management.services import assess_product_risk
 from suppliers.models import Supplier
+from workspaces.services import get_user_workspace
 
 from .forms import ProductForm
-from .models import InventoryActivity, Product
+from .importers import (
+    EXPECTED_COLUMNS,
+    build_template_csv,
+    build_template_xlsx,
+    commit_inventory_import,
+    parse_and_validate_bytes,
+    seed_sample_workspace_data,
+)
+from .models import InventoryActivity, InventoryImportJob, InventoryMovement, Product
 
 SORT_OPTIONS = {
     "name": "name",
@@ -21,15 +35,17 @@ SORT_OPTIONS = {
 }
 
 
+@login_required
 def product_list(request):
-    """Display paginated inventory catalog with search, filters, and sorting."""
+    """Display paginated inventory catalog scoped strictly to the user's workspace."""
+    workspace = get_user_workspace(request.user)
     query = request.GET.get("q", "").strip()
     category = request.GET.get("category", "").strip()
     status = request.GET.get("status", "").strip()
     supplier_id = request.GET.get("supplier", "").strip()
     sort_key = request.GET.get("sort", "name").strip()
 
-    products = Product.objects.select_related("supplier").all()
+    products = Product.objects.select_related("supplier").filter(workspace=workspace)
 
     if query:
         products = products.filter(
@@ -73,11 +89,12 @@ def product_list(request):
     base_querystring = query_params.urlencode()
 
     categories = (
-        Product.objects.values_list("category", flat=True)
+        Product.objects.filter(workspace=workspace)
+        .values_list("category", flat=True)
         .distinct()
         .order_by("category")
     )
-    suppliers = Supplier.objects.order_by("name")
+    suppliers = Supplier.objects.filter(workspace=workspace).order_by("name")
 
     return render(
         request,
@@ -105,11 +122,17 @@ def product_list(request):
     )
 
 
+@login_required
 def product_detail(request, pk):
     """Display product specifications, risk assessment, and recent stock activity."""
-    product = get_object_or_404(Product.objects.select_related("supplier"), pk=pk)
+    workspace = get_user_workspace(request.user)
+    product = get_object_or_404(
+        Product.objects.select_related("supplier").filter(workspace=workspace),
+        pk=pk,
+    )
     risk = assess_product_risk(product)
     activities = product.activities.select_related("performed_by")[:10]
+    movements = product.movements.select_related("performed_by")[:15]
     demand_count = product.demand_records.count()
 
     return render(
@@ -119,6 +142,7 @@ def product_detail(request, pk):
             "product": product,
             "risk": risk,
             "activities": activities,
+            "movements": movements,
             "demand_count": demand_count,
             "active_nav": "inventory",
         },
@@ -127,11 +151,14 @@ def product_detail(request, pk):
 
 @login_required
 def product_create(request):
-    """Create a new product and record initial inventory activity."""
+    """Create a new product inside the authenticated user's workspace."""
+    workspace = get_user_workspace(request.user)
     if request.method == "POST":
-        form = ProductForm(request.POST)
+        form = ProductForm(request.POST, workspace=workspace)
         if form.is_valid():
-            product = form.save()
+            product = form.save(commit=False)
+            product.workspace = workspace
+            product.save()
             InventoryActivity.objects.create(
                 product=product,
                 action=InventoryActivity.ACTION_CREATED,
@@ -143,7 +170,7 @@ def product_create(request):
             messages.success(request, f"Product '{product.name}' ({product.sku}) created.")
             return redirect("inventory:detail", pk=product.pk)
     else:
-        form = ProductForm()
+        form = ProductForm(workspace=workspace)
 
     return render(
         request,
@@ -158,13 +185,16 @@ def product_create(request):
 
 @login_required
 def product_update(request, pk):
-    """Update an existing product and log stock adjustments."""
-    product = get_object_or_404(Product, pk=pk)
+    """Update an existing product strictly within the user's workspace."""
+    workspace = get_user_workspace(request.user)
+    product = get_object_or_404(Product.objects.filter(workspace=workspace), pk=pk)
     previous_stock = product.current_stock
     if request.method == "POST":
-        form = ProductForm(request.POST, instance=product)
+        form = ProductForm(request.POST, instance=product, workspace=workspace)
         if form.is_valid():
-            updated = form.save()
+            updated = form.save(commit=False)
+            updated.workspace = workspace
+            updated.save()
             delta = updated.current_stock - previous_stock
             action = (
                 InventoryActivity.ACTION_STOCK_ADJUSTED
@@ -187,7 +217,7 @@ def product_update(request, pk):
             messages.success(request, f"Product '{updated.name}' updated.")
             return redirect("inventory:detail", pk=updated.pk)
     else:
-        form = ProductForm(instance=product)
+        form = ProductForm(instance=product, workspace=workspace)
 
     return render(
         request,
@@ -203,8 +233,9 @@ def product_update(request, pk):
 
 @login_required
 def product_delete(request, pk):
-    """Delete a product after explicit POST confirmation."""
-    product = get_object_or_404(Product, pk=pk)
+    """Delete a product strictly within the user's workspace after confirmation."""
+    workspace = get_user_workspace(request.user)
+    product = get_object_or_404(Product.objects.filter(workspace=workspace), pk=pk)
     if request.method == "POST":
         name = f"{product.name} ({product.sku})"
         product.delete()
@@ -219,3 +250,221 @@ def product_delete(request, pk):
             "active_nav": "inventory",
         },
     )
+
+
+@login_required
+@require_POST
+def product_stock_operation(request, pk):
+    """Atomic stock-in, stock-out, adjustment, reserve, or release operation."""
+    workspace = get_user_workspace(request.user)
+    op = request.POST.get("operation", "").strip()
+    reason = request.POST.get("reason", "").strip()
+    try:
+        qty = int(request.POST.get("quantity", "0"))
+    except ValueError:
+        messages.error(request, "Quantity must be a valid integer.")
+        return redirect("inventory:detail", pk=pk)
+
+    if qty <= 0:
+        messages.error(request, "Quantity must be greater than 0.")
+        return redirect("inventory:detail", pk=pk)
+
+    with transaction.atomic():
+        product = get_object_or_404(
+            Product.objects.select_for_update().filter(workspace=workspace),
+            pk=pk,
+        )
+        if op == "stock_in":
+            product.current_stock += qty
+            delta = qty
+            m_type = InventoryMovement.TYPE_RECEIVED
+            note = reason or f"Stock-in (+{qty} units)"
+        elif op == "stock_out":
+            if qty > product.available_stock:
+                messages.error(
+                    request,
+                    f"Cannot issue {qty} units; only {product.available_stock} unreserved unit(s) available.",
+                )
+                return redirect("inventory:detail", pk=pk)
+            product.current_stock -= qty
+            delta = -qty
+            m_type = InventoryMovement.TYPE_ISSUED
+            note = reason or f"Stock-out (-{qty} units)"
+        elif op == "adjust_up":
+            product.current_stock += qty
+            delta = qty
+            m_type = InventoryMovement.TYPE_ADJUSTED
+            note = reason or f"Positive adjustment (+{qty} units)"
+        elif op == "adjust_down":
+            if qty > product.available_stock:
+                messages.error(
+                    request,
+                    f"Cannot adjust down by {qty}; only {product.available_stock} unreserved unit(s) available.",
+                )
+                return redirect("inventory:detail", pk=pk)
+            product.current_stock -= qty
+            delta = -qty
+            m_type = InventoryMovement.TYPE_ADJUSTED
+            note = reason or f"Negative adjustment (-{qty} units)"
+        elif op == "reserve":
+            if qty > product.available_stock:
+                messages.error(
+                    request,
+                    f"Cannot reserve {qty} units; only {product.available_stock} unit(s) available.",
+                )
+                return redirect("inventory:detail", pk=pk)
+            product.reserved_stock += qty
+            delta = 0
+            m_type = InventoryMovement.TYPE_RESERVED
+            note = reason or f"Reserved {qty} unit(s)"
+        elif op == "release":
+            if qty > product.reserved_stock:
+                messages.error(
+                    request,
+                    f"Cannot release {qty} units; only {product.reserved_stock} unit(s) reserved.",
+                )
+                return redirect("inventory:detail", pk=pk)
+            product.reserved_stock -= qty
+            delta = 0
+            m_type = InventoryMovement.TYPE_RELEASED
+            note = reason or f"Released {qty} reserved unit(s)"
+        else:
+            messages.error(request, "Unsupported stock operation.")
+            return redirect("inventory:detail", pk=pk)
+
+        product.save(update_fields=["current_stock", "reserved_stock", "updated_at"])
+        InventoryMovement.objects.create(
+            product=product,
+            movement_type=m_type,
+            quantity=delta if delta != 0 else qty,
+            physical_stock_after=product.current_stock,
+            reason=note[:255],
+            performed_by=request.user,
+        )
+        InventoryActivity.objects.create(
+            product=product,
+            action=InventoryActivity.ACTION_STOCK_ADJUSTED,
+            quantity_delta=delta,
+            stock_after=product.current_stock,
+            notes=note[:255],
+            performed_by=request.user,
+        )
+        messages.success(request, f"Inventory updated: {note}.")
+    return redirect("inventory:detail", pk=pk)
+
+
+@login_required
+def inventory_onboarding(request):
+    """Guided onboarding for new workspaces: upload file, add manually, or load sample data."""
+    workspace = get_user_workspace(request.user)
+    if request.method == "POST" and request.POST.get("action") == "load_sample":
+        counts = seed_sample_workspace_data(workspace, request.user)
+        messages.success(
+            request,
+            f"Loaded sample workspace dataset: {counts['suppliers_created']} supplier(s), "
+            f"{counts['products_created']} product(s), {counts['demand_records_created']} demand record(s).",
+        )
+        return redirect("dashboard:index")
+
+    return render(
+        request,
+        "inventory/onboarding.html",
+        {
+            "workspace": workspace,
+            "product_count": Product.objects.filter(workspace=workspace).count(),
+            "supplier_count": Supplier.objects.filter(workspace=workspace).count(),
+            "active_nav": "inventory",
+        },
+    )
+
+
+@login_required
+def inventory_import(request):
+    """Upload, preview, and commit CSV/XLSX inventory imports scoped to user's workspace."""
+    workspace = get_user_workspace(request.user)
+    preview = None
+    encoded_payload = ""
+
+    if request.method == "POST":
+        stage = request.POST.get("stage", "preview")
+        duplicate_mode = request.POST.get("duplicate_mode", InventoryImportJob.MODE_SKIP)
+
+        if stage == "commit":
+            encoded_payload = request.POST.get("encoded_payload", "")
+            file_name = request.POST.get("file_name", "import.csv")
+            try:
+                raw_bytes = base64.b64decode(encoded_payload.encode("ascii"))
+            except Exception:
+                messages.error(request, "Import session payload expired or invalid. Please re-upload.")
+                return redirect("inventory:import")
+
+            preview = parse_and_validate_bytes(
+                file_name=file_name,
+                raw_bytes=raw_bytes,
+                workspace=workspace,
+                duplicate_mode=duplicate_mode,
+            )
+            if preview.fatal_error:
+                messages.error(request, preview.fatal_error)
+            else:
+                job = commit_inventory_import(preview=preview, workspace=workspace, user=request.user)
+                messages.success(
+                    request,
+                    f"Import complete ({job.file_name}): {job.created_count} created, "
+                    f"{job.updated_count} updated, {job.skipped_count} skipped, {job.failed_count} failed.",
+                )
+                return redirect("inventory:import")
+        else:
+            upload = request.FILES.get("import_file")
+            if not upload:
+                messages.error(request, "Please select a .csv or .xlsx file.")
+            else:
+                raw_bytes = upload.read()
+                preview = parse_and_validate_bytes(
+                    file_name=upload.name,
+                    raw_bytes=raw_bytes,
+                    workspace=workspace,
+                    duplicate_mode=duplicate_mode,
+                )
+                if preview.fatal_error:
+                    messages.error(request, preview.fatal_error)
+                else:
+                    encoded_payload = base64.b64encode(raw_bytes).decode("ascii")
+
+    history = InventoryImportJob.objects.filter(workspace=workspace).select_related("uploaded_by")[:15]
+    return render(
+        request,
+        "inventory/import_inventory.html",
+        {
+            "expected_columns": EXPECTED_COLUMNS,
+            "preview": preview,
+            "encoded_payload": encoded_payload,
+            "history": history,
+            "active_nav": "inventory",
+        },
+    )
+
+
+@login_required
+def download_import_template(request, fmt):
+    if fmt == "xlsx":
+        content = build_template_xlsx()
+        resp = HttpResponse(
+            content,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        resp["Content-Disposition"] = 'attachment; filename="supplysage_inventory_template.xlsx"'
+        return resp
+
+    resp = HttpResponse(build_template_csv(), content_type="text/csv")
+    resp["Content-Disposition"] = 'attachment; filename="supplysage_inventory_template.csv"'
+    return resp
+
+
+@login_required
+def download_import_error_report(request, job_id):
+    workspace = get_user_workspace(request.user)
+    job = get_object_or_404(InventoryImportJob.objects.filter(workspace=workspace), pk=job_id)
+    resp = HttpResponse(job.error_report_csv or "row,sku,error\n", content_type="text/csv")
+    resp["Content-Disposition"] = f'attachment; filename="import_errors_{job.pk}.csv"'
+    return resp

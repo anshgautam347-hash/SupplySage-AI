@@ -24,9 +24,9 @@
 <div class="row g-3 mb-3">
   <div class="col-6 col-md-3">
     <div class="kpi-card">
-      <div class="kpi-label">Current Stock</div>
-      <div class="kpi-value">{{ product.current_stock|intcomma }}</div>
-      <div class="kpi-meta"><span class="status-badge status-{{ product.stock_status_badge }}">{{ product.stock_status }}</span></div>
+      <div class="kpi-label">Physical / Available</div>
+      <div class="kpi-value">{{ product.current_stock|intcomma }} <span class="small text-muted fw-normal">/ {{ product.available_stock|intcomma }}</span></div>
+      <div class="kpi-meta"><span class="status-badge status-{{ product.stock_status_badge }}">{{ product.stock_status }}</span> &middot; {{ product.reserved_stock }} rsv, {{ product.in_transit_stock }} transit</div>
     </div>
   </div>
   <div class="col-6 col-md-3">
@@ -125,6 +125,65 @@
       </div>
     </div>
   </div>
+</div>
+
+<div class="panel mb-3">
+  <div class="panel-header"><h2 class="panel-title">Daily Stock Operations</h2><span class="cell-secondary">Atomic stock-in, stock-out, adjustment, and reservation</span></div>
+  <div class="panel-body">
+    <form method="post" action="{% url 'inventory:stock_operation' product.pk %}" class="row g-2 align-items-end">
+      {% csrf_token %}
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-1">Operation</label>
+        <select name="operation" class="form-select form-select-sm">
+          <option value="stock_in">Stock-In (+)</option>
+          <option value="stock_out">Stock-Out (-)</option>
+          <option value="adjust_up">Adjustment (+)</option>
+          <option value="adjust_down">Adjustment (-)</option>
+          <option value="reserve">Reserve Stock</option>
+          <option value="release">Release Reserved</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-1">Quantity</label>
+        <input type="number" name="quantity" min="1" value="1" class="form-control form-control-sm" required>
+      </div>
+      <div class="col-12 col-md-5">
+        <label class="form-label small mb-1">Reason / Reference</label>
+        <input type="text" name="reason" class="form-control form-control-sm" placeholder="e.g. Cycle count, sales fulfillment, customer order...">
+      </div>
+      <div class="col-12 col-md-2">
+        <button type="submit" class="btn btn-primary-ss btn-sm w-100">Apply</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="panel mb-3">
+  <div class="panel-header">
+    <h2 class="panel-title">Inventory Movement Ledger</h2>
+    <span class="cell-secondary">Latest 15 movements</span>
+  </div>
+  {% if movements %}
+    <div class="table-responsive">
+      <table class="table data-table align-middle">
+        <thead><tr><th>Timestamp</th><th>Movement</th><th class="text-end">Qty</th><th class="text-end">Physical After</th><th>Ref / Reason</th><th>User</th></tr></thead>
+        <tbody>
+          {% for m in movements %}
+            <tr>
+              <td class="cell-secondary tabular-nums">{{ m.created_at|date:"Y-m-d H:i" }}</td>
+              <td><span class="status-badge status-neutral">{{ m.get_movement_type_display }}</span></td>
+              <td class="text-end tabular-nums fw-semibold">{{ m.quantity }}</td>
+              <td class="text-end tabular-nums">{{ m.physical_stock_after|intcomma }}</td>
+              <td class="cell-secondary">{{ m.reference }} {{ m.reason }}</td>
+              <td class="cell-secondary">{{ m.performed_by.username|default:"System" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state py-3"><span class="small">No stock movements logged yet.</span></div>
+  {% endif %}
 </div>
 
 <div class="panel">

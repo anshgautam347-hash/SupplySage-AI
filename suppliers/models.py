@@ -8,7 +8,15 @@ from django.db.models import Q
 class Supplier(models.Model):
     """Represents a supply chain vendor and its baseline delivery performance."""
 
-    name = models.CharField(max_length=150, unique=True)
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="suppliers",
+        help_text="Workspace owning this supplier record (null indicates legacy/demo data).",
+    )
+    name = models.CharField(max_length=150)
     contact_person = models.CharField(max_length=120)
     email = models.EmailField()
     phone = models.CharField(max_length=40)
@@ -33,6 +41,10 @@ class Supplier(models.Model):
     class Meta:
         ordering = ["name"]
         constraints = [
+            models.UniqueConstraint(
+                fields=["workspace", "name"],
+                name="unique_supplier_name_per_workspace",
+            ),
             models.CheckConstraint(
                 condition=Q(average_delivery_time__gte=1),
                 name="supplier_delivery_time_gte_1",

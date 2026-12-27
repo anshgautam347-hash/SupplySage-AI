@@ -150,6 +150,7 @@ def _evaluate_product_financials(
 def analyze_financial_impact(
     *,
     product: Optional[Product] = None,
+    workspace=None,
     demand_increase_pct: float = 25.0,
     supplier_delay_days: int = 5,
     duration_days: int = 30,
@@ -173,7 +174,7 @@ def analyze_financial_impact(
     if product is not None:
         assessments = [assess_product_risk(product)]
     else:
-        assessments = assess_all_products()
+        assessments = assess_all_products(workspace=workspace)
 
     product_impacts: List[ProductFinancialImpact] = []
     data_quality_notes: List[str] = []

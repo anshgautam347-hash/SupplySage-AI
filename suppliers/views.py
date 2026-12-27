@@ -4,6 +4,8 @@ from django.core.paginator import Paginator
 from django.db.models import Avg, Count, ProtectedError, Q
 from django.shortcuts import get_object_or_404, redirect, render
 
+from workspaces.services import get_user_workspace
+
 from .forms import SupplierForm
 from .models import Supplier
 from .services import get_all_supplier_performance
@@ -18,13 +20,17 @@ SUPPLIER_SORT_OPTIONS = {
 }
 
 
+@login_required
 def supplier_list(request):
-    """Display paginated searchable list of suppliers with sorting and reliability tiers."""
+    """Display paginated searchable list of suppliers scoped to the user's workspace."""
+    workspace = get_user_workspace(request.user)
     query = request.GET.get("q", "").strip()
     tier = request.GET.get("tier", "").strip()
     sort_key = request.GET.get("sort", "name").strip()
 
-    suppliers = Supplier.objects.annotate(product_count=Count("products"))
+    suppliers = Supplier.objects.filter(workspace=workspace).annotate(
+        product_count=Count("products")
+    )
     if query:
         suppliers = suppliers.filter(
             Q(name__icontains=query)
@@ -77,9 +83,11 @@ def supplier_list(request):
     )
 
 
+@login_required
 def supplier_performance(request):
-    """Display measured historical supplier delivery performance and comparison."""
-    metrics = get_all_supplier_performance()
+    """Display measured historical supplier delivery performance for the user's workspace."""
+    workspace = get_user_workspace(request.user)
+    metrics = get_all_supplier_performance(workspace=workspace)
     return render(
         request,
         "suppliers/supplier_performance.html",
@@ -90,10 +98,12 @@ def supplier_performance(request):
     )
 
 
+@login_required
 def supplier_detail(request, pk):
-    """Display supplier profile and linked inventory products."""
-    supplier = get_object_or_404(Supplier, pk=pk)
-    products = supplier.products.all().order_by("name")
+    """Display supplier profile and linked inventory products inside the user's workspace."""
+    workspace = get_user_workspace(request.user)
+    supplier = get_object_or_404(Supplier.objects.filter(workspace=workspace), pk=pk)
+    products = supplier.products.filter(workspace=workspace).order_by("name")
     return render(
         request,
         "suppliers/supplier_detail.html",
@@ -107,15 +117,18 @@ def supplier_detail(request, pk):
 
 @login_required
 def supplier_create(request):
-    """Create a new supplier record."""
+    """Create a new supplier record inside the user's workspace."""
+    workspace = get_user_workspace(request.user)
     if request.method == "POST":
-        form = SupplierForm(request.POST)
+        form = SupplierForm(request.POST, workspace=workspace)
         if form.is_valid():
-            supplier = form.save()
+            supplier = form.save(commit=False)
+            supplier.workspace = workspace
+            supplier.save()
             messages.success(request, f"Supplier '{supplier.name}' added successfully.")
             return redirect("suppliers:detail", pk=supplier.pk)
     else:
-        form = SupplierForm()
+        form = SupplierForm(workspace=workspace)
     return render(
         request,
         "suppliers/supplier_form.html",
@@ -129,16 +142,19 @@ def supplier_create(request):
 
 @login_required
 def supplier_update(request, pk):
-    """Update an existing supplier record."""
-    supplier = get_object_or_404(Supplier, pk=pk)
+    """Update an existing supplier strictly inside the user's workspace."""
+    workspace = get_user_workspace(request.user)
+    supplier = get_object_or_404(Supplier.objects.filter(workspace=workspace), pk=pk)
     if request.method == "POST":
-        form = SupplierForm(request.POST, instance=supplier)
+        form = SupplierForm(request.POST, instance=supplier, workspace=workspace)
         if form.is_valid():
-            form.save()
-            messages.success(request, f"Supplier '{supplier.name}' updated successfully.")
-            return redirect("suppliers:detail", pk=supplier.pk)
+            updated = form.save(commit=False)
+            updated.workspace = workspace
+            updated.save()
+            messages.success(request, f"Supplier '{updated.name}' updated successfully.")
+            return redirect("suppliers:detail", pk=updated.pk)
     else:
-        form = SupplierForm(instance=supplier)
+        form = SupplierForm(instance=supplier, workspace=workspace)
     return render(
         request,
         "suppliers/supplier_form.html",
@@ -154,8 +170,9 @@ def supplier_update(request, pk):
 @login_required
 def supplier_delete(request, pk):
     """Delete a supplier after confirmation, guarding against linked products."""
-    supplier = get_object_or_404(Supplier, pk=pk)
-    linked_products = supplier.products.all()
+    workspace = get_user_workspace(request.user)
+    supplier = get_object_or_404(Supplier.objects.filter(workspace=workspace), pk=pk)
+    linked_products = supplier.products.filter(workspace=workspace)
     if request.method == "POST":
         try:
             name = supplier.name

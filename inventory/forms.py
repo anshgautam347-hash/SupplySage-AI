@@ -2,11 +2,19 @@ from decimal import Decimal
 
 from django import forms
 
+from suppliers.models import Supplier
+
 from .models import Product
 
 
 class ProductForm(forms.ModelForm):
     """Validated form for adding and editing inventory products."""
+
+    def __init__(self, *args, workspace=None, **kwargs):
+        self.workspace = workspace
+        super().__init__(*args, **kwargs)
+        if workspace is not None:
+            self.fields["supplier"].queryset = Supplier.objects.filter(workspace=workspace).order_by("name")
 
     class Meta:
         model = Product
@@ -38,10 +46,14 @@ class ProductForm(forms.ModelForm):
         if not sku:
             raise forms.ValidationError("SKU cannot be blank.")
         qs = Product.objects.filter(sku__iexact=sku)
+        if self.workspace is not None:
+            qs = qs.filter(workspace=self.workspace)
+        elif self.instance.workspace_id is not None:
+            qs = qs.filter(workspace_id=self.instance.workspace_id)
         if self.instance.pk:
             qs = qs.exclude(pk=self.instance.pk)
         if qs.exists():
-            raise forms.ValidationError(f"A product with SKU '{sku}' already exists.")
+            raise forms.ValidationError(f"A product with SKU '{sku}' already exists in your workspace.")
         return sku
 
     def clean_current_stock(self):

@@ -1,12 +1,13 @@
 from dataclasses import asdict
 
 from django.shortcuts import get_object_or_404
-from rest_framework import serializers, status
-from rest_framework.decorators import api_view
+from rest_framework import permissions, serializers, status
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
 from inventory.models import Product
 from simulation.monte_carlo import MAX_ITERATIONS, MIN_ITERATIONS
+from workspaces.services import get_user_workspace
 
 from .financial import analyze_financial_impact
 from .services import (
@@ -53,9 +54,11 @@ class EnhancedRecommendationsQuerySerializer(serializers.Serializer):
 
 
 @api_view(["GET"])
+@permission_classes([permissions.IsAuthenticated])
 def risk_overview_api(request):
-    """Return risk assessments and explainable recommendations."""
-    assessments = assess_all_products()
+    """Return risk assessments and explainable recommendations for user's workspace."""
+    workspace = get_user_workspace(request.user)
+    assessments = assess_all_products(workspace=workspace)
     counts = summarize_risk_counts(assessments)
     recs = generate_recommendations(assessments, limit=15)
 
@@ -95,8 +98,10 @@ def risk_overview_api(request):
 
 
 @api_view(["GET"])
+@permission_classes([permissions.IsAuthenticated])
 def enhanced_recommendations_api(request):
-    """Return simulation-aware replenishment recommendations with supporting metrics."""
+    """Return simulation-aware replenishment recommendations scoped to user's workspace."""
+    workspace = get_user_workspace(request.user)
     serializer = EnhancedRecommendationsQuerySerializer(data=request.query_params)
     if not serializer.is_valid():
         return Response(
@@ -107,10 +112,13 @@ def enhanced_recommendations_api(request):
     params = serializer.validated_data
     product_id = params.get("product_id")
     if product_id is not None:
-        product = get_object_or_404(Product.objects.select_related("supplier"), pk=product_id)
+        product = get_object_or_404(
+            Product.objects.select_related("supplier").filter(workspace=workspace),
+            pk=product_id,
+        )
         assessments = [assess_product_risk(product)]
     else:
-        assessments = assess_all_products()
+        assessments = assess_all_products(workspace=workspace)
 
     recs = generate_enhanced_recommendations(
         assessments,
@@ -146,8 +154,10 @@ def enhanced_recommendations_api(request):
 
 
 @api_view(["GET"])
+@permission_classes([permissions.IsAuthenticated])
 def financial_impact_api(request, product_id=None):
-    """Return financial valuation, value at risk, excess value, and scenario exposure."""
+    """Return financial valuation and scenario exposure scoped to user's workspace."""
+    workspace = get_user_workspace(request.user)
     serializer = FinancialImpactQuerySerializer(data=request.query_params)
     if not serializer.is_valid():
         return Response(
@@ -160,11 +170,13 @@ def financial_impact_api(request, product_id=None):
     target_product = None
     if target_product_id is not None:
         target_product = get_object_or_404(
-            Product.objects.select_related("supplier"), pk=target_product_id
+            Product.objects.select_related("supplier").filter(workspace=workspace),
+            pk=target_product_id,
         )
 
     impact = analyze_financial_impact(
         product=target_product,
+        workspace=workspace,
         demand_increase_pct=params.get("demand_increase_pct", 25.0),
         supplier_delay_days=params.get("supplier_delay_days", 5),
         duration_days=params.get("duration_days", 30),

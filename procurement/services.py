@@ -50,10 +50,13 @@ def generate_po_number() -> str:
 
 def rank_suppliers_for_product(product: Product) -> List[RankedSupplierOption]:
     """
-    Rank eligible suppliers transparently using lead time, measured delivery history
-    (when available), or clearly labelled configured supplier info.
+    Rank eligible suppliers within the product's workspace transparently using lead time,
+    measured delivery history (when available), or clearly labelled configured supplier info.
     """
-    suppliers = list(Supplier.objects.prefetch_related("delivery_records").all())
+    qs = Supplier.objects.prefetch_related("delivery_records").all()
+    if product.workspace_id is not None:
+        qs = qs.filter(workspace_id=product.workspace_id)
+    suppliers = list(qs)
     options: List[RankedSupplierOption] = []
 
     for supplier in suppliers:
@@ -135,6 +138,7 @@ def create_purchase_order(
         expected_delivery_date = timezone.localdate() + timedelta(days=lead_days)
 
     return PurchaseOrder.objects.create(
+        workspace=product.workspace,
         po_number=generate_po_number(),
         supplier=supplier,
         product=product,
@@ -164,6 +168,24 @@ def approve_purchase_order(po: PurchaseOrder, user) -> PurchaseOrder:
     product = Product.objects.select_for_update().get(pk=po.product_id)
     product.in_transit_stock += po.ordered_quantity
     product.save(update_fields=["in_transit_stock", "updated_at"])
+
+    try:
+        from alerts.models import Alert
+        from alerts.services import create_alert_with_dedupe
+
+        create_alert_with_dedupe(
+            workspace=po.workspace,
+            title=f"PO Approved: {po.po_number} ({product.sku})",
+            alert_type=Alert.TYPE_APPROVAL_REQUIRED,
+            severity=Alert.SEVERITY_LOW,
+            dedupe_key=f"po_approved:{po.id}",
+            description=f"Approved {po.ordered_quantity} units from {po.supplier.name}.",
+            recommended_action="Track dispatch and create shipment record.",
+            product=product,
+            supplier=po.supplier,
+        )
+    except Exception:
+        pass
     return po
 
 
@@ -311,9 +333,12 @@ def record_goods_receipt(
     return receipt
 
 
-def build_replenishment_plan() -> List[InventoryOptimizationResult]:
+def build_replenishment_plan(workspace=None) -> List[InventoryOptimizationResult]:
     """Evaluate all products and return those needing replenishment sorted by urgency."""
-    products = list(Product.objects.select_related("supplier").all())
+    qs = Product.objects.select_related("supplier").all()
+    if workspace is not None:
+        qs = qs.filter(workspace=workspace)
+    products = list(qs)
     results = [calculate_inventory_optimization(p) for p in products]
     results.sort(
         key=lambda r: (

@@ -2,11 +2,13 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 import numpy as np
+from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
 from inventory.models import Product
 from suppliers.models import Supplier
+from workspaces.services import get_user_workspace
 
 from .evaluation import evaluate_product_forecasts
 from .models import DemandRecord
@@ -15,7 +17,10 @@ from .services import generate_demand_forecast
 
 class ForecastingServiceTests(TestCase):
     def setUp(self):
+        self.user = User.objects.create_user(username="fc_user", password="StrongPassword!123")
+        self.workspace = get_user_workspace(self.user)
         self.supplier = Supplier.objects.create(
+            workspace=self.workspace,
             name="Forecast Supplier",
             contact_person="Sam Lee",
             email="sam@example.com",
@@ -25,6 +30,7 @@ class ForecastingServiceTests(TestCase):
             reliability_score=Decimal("90.00"),
         )
         self.product = Product.objects.create(
+            workspace=self.workspace,
             name="Sensor Module",
             sku="SENS-10",
             category="Electronics",
@@ -71,6 +77,7 @@ class ForecastingServiceTests(TestCase):
         self.assertTrue(all(val >= 0 for val in result.forecast_values))
 
     def test_forecast_view_renders(self):
+        self.client.force_login(self.user)
         resp = self.client.get(reverse("forecasting:overview"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Sensor Module")
@@ -78,7 +85,10 @@ class ForecastingServiceTests(TestCase):
 
 class ForecastEvaluationTests(TestCase):
     def setUp(self):
+        self.user = User.objects.create_user(username="eval_user", password="StrongPassword!123")
+        self.workspace = get_user_workspace(self.user)
         self.supplier = Supplier.objects.create(
+            workspace=self.workspace,
             name="Eval Supplier",
             contact_person="Dana White",
             email="dana@example.com",
@@ -88,6 +98,7 @@ class ForecastEvaluationTests(TestCase):
             reliability_score=Decimal("93.00"),
         )
         self.product = Product.objects.create(
+            workspace=self.workspace,
             name="Precision Actuator",
             sku="EVAL-10",
             category="Mechanical",
@@ -149,6 +160,7 @@ class ForecastEvaluationTests(TestCase):
                 units_demanded=12 + (idx % 3),
             )
 
+        self.client.force_login(self.user)
         url = reverse("api-forecast-evaluate", args=[self.product.pk])
         resp = self.client.get(url, {"test_days": 5})
         self.assertEqual(resp.status_code, 200)

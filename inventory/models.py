@@ -11,8 +11,16 @@ from suppliers.models import Supplier
 class Product(models.Model):
     """Tracked inventory item with stock, demand, and supplier lead time attributes."""
 
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="products",
+        help_text="Workspace owning this product record (null indicates legacy/demo data).",
+    )
     name = models.CharField(max_length=180)
-    sku = models.CharField(max_length=64, unique=True, db_index=True)
+    sku = models.CharField(max_length=64, db_index=True)
     category = models.CharField(max_length=100, db_index=True)
     current_stock = models.PositiveIntegerField(
         default=0,
@@ -62,6 +70,10 @@ class Product(models.Model):
     class Meta:
         ordering = ["name"]
         constraints = [
+            models.UniqueConstraint(
+                fields=["workspace", "sku"],
+                name="unique_product_sku_per_workspace",
+            ),
             models.CheckConstraint(
                 condition=Q(current_stock__gte=0),
                 name="product_current_stock_gte_0",
@@ -207,3 +219,41 @@ class InventoryMovement(models.Model):
 
     def __str__(self) -> str:
         return f"{self.product.sku} | {self.movement_type} ({self.quantity:+d})"
+
+
+class InventoryImportJob(models.Model):
+    """Audit trail and downloadable error report for CSV/XLSX inventory imports."""
+
+    MODE_SKIP = "skip"
+    MODE_UPDATE = "update"
+    MODE_CHOICES = [
+        (MODE_SKIP, "Skip Duplicates"),
+        (MODE_UPDATE, "Update Duplicates"),
+    ]
+
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        on_delete=models.CASCADE,
+        related_name="import_jobs",
+    )
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+    )
+    file_name = models.CharField(max_length=255)
+    duplicate_mode = models.CharField(max_length=16, choices=MODE_CHOICES, default=MODE_SKIP)
+    total_rows = models.PositiveIntegerField(default=0)
+    created_count = models.PositiveIntegerField(default=0)
+    updated_count = models.PositiveIntegerField(default=0)
+    skipped_count = models.PositiveIntegerField(default=0)
+    failed_count = models.PositiveIntegerField(default=0)
+    error_report_csv = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.file_name} ({self.created_count} created, {self.failed_count} failed)"

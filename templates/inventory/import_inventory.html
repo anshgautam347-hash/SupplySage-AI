@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Bulk Inventory Import{% endblock %}
+{% block page_title %}Bulk Inventory Import{% endblock %}
+{% block page_subtitle %}Upload CSV or Excel (.xlsx) files with preview, validation, and downloadable error reports{% endblock %}
+
+{% block page_actions %}
+  <a href="{% url 'inventory:import_template' 'csv' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-download me-1"></i>CSV Template</a>
+  <a href="{% url 'inventory:import_template' 'xlsx' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-download me-1"></i>Excel Template</a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-5">
+    <div class="panel h-100">
+      <div class="panel-header"><h2 class="panel-title">Upload Inventory File</h2></div>
+      <div class="panel-body">
+        <form method="post" enctype="multipart/form-data">
+          {% csrf_token %}
+          <input type="hidden" name="stage" value="preview">
+          <div class="mb-3">
+            <label class="form-label">Select CSV or Excel (.xlsx) File (max 5 MB)</label>
+            <input type="file" name="import_file" accept=".csv,.xlsx" class="form-control form-control-sm" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Duplicate SKU Handling</label>
+            <select name="duplicate_mode" class="form-select form-select-sm">
+              <option value="skip" {% if preview and preview.duplicate_mode == 'skip' %}selected{% endif %}>Skip existing SKUs (keep current records)</option>
+              <option value="update" {% if preview and preview.duplicate_mode == 'update' %}selected{% endif %}>Update existing SKUs in my workspace</option>
+            </select>
+          </div>
+          <div class="notice-bar small mb-3">
+            <strong>Required columns:</strong> <code>{{ expected_columns|join:", " }}</code>.<br>
+            Suppliers must already exist in your workspace (matched by name, never auto-created).
+          </div>
+          <button type="submit" class="btn btn-primary-ss btn-sm w-100">Preview &amp; Validate</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="panel h-100">
+      <div class="panel-header"><h2 class="panel-title">Validation Preview</h2></div>
+      <div class="panel-body">
+        {% if preview %}
+          <div class="summary-strip mb-3">
+            <span>File: <strong>{{ preview.file_name }}</strong></span>
+            <span>Rows: <strong>{{ preview.total_rows }}</strong></span>
+            <span class="text-success">Create: <strong>{{ preview.create_count }}</strong></span>
+            <span class="text-primary">Update: <strong>{{ preview.update_count }}</strong></span>
+            <span class="text-muted">Skip: <strong>{{ preview.skip_count }}</strong></span>
+            <span class="text-danger">Failed: <strong>{{ preview.failed_count }}</strong></span>
+          </div>
+
+          {% if preview.warnings %}
+            <div class="alert alert-warning py-2 small mb-2">
+              <strong>Warnings:</strong> {{ preview.warnings|slice:":3"|join:" | " }}
+            </div>
+          {% endif %}
+
+          {% if preview.errors %}
+            <div class="table-responsive mb-3" style="max-height: 170px; overflow-y: auto;">
+              <table class="table table-sm data-table small">
+                <thead><tr><th>Row</th><th>SKU</th><th>Validation Error</th></tr></thead>
+                <tbody>
+                  {% for err in preview.errors %}
+                    <tr><td class="tabular-nums">{{ err.row }}</td><td>{{ err.sku|default:"—" }}</td><td class="text-danger">{{ err.error }}</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endif %}
+
+          {% if encoded_payload %}
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="stage" value="commit">
+              <input type="hidden" name="file_name" value="{{ preview.file_name }}">
+              <input type="hidden" name="duplicate_mode" value="{{ preview.duplicate_mode }}">
+              <input type="hidden" name="encoded_payload" value="{{ encoded_payload }}">
+              <button type="submit" class="btn btn-primary-ss btn-sm">Confirm &amp; Import Valid Rows</button>
+            </form>
+          {% endif %}
+        {% else %}
+          <div class="empty-state py-4"><i class="bi bi-table"></i><span class="small">Upload a file on the left to preview validation results before committing.</span></div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-header"><h2 class="panel-title">Import History</h2></div>
+  {% if history %}
+    <div class="table-responsive">
+      <table class="table data-table align-middle small">
+        <thead><tr><th>Timestamp</th><th>File</th><th>By</th><th>Mode</th><th class="text-end">Created</th><th class="text-end">Updated</th><th class="text-end">Skipped</th><th class="text-end">Failed</th><th class="text-end">Errors</th></tr></thead>
+        <tbody>
+          {% for job in history %}
+            <tr>
+              <td class="tabular-nums cell-secondary">{{ job.created_at|date:"Y-m-d H:i" }}</td>
+              <td class="fw-semibold">{{ job.file_name }}</td>
+              <td class="cell-secondary">{{ job.uploaded_by.username|default:"System" }}</td>
+              <td>{{ job.get_duplicate_mode_display }}</td>
+              <td class="text-end tabular-nums text-success">{{ job.created_count }}</td>
+              <td class="text-end tabular-nums text-primary">{{ job.updated_count }}</td>
+              <td class="text-end tabular-nums">{{ job.skipped_count }}</td>
+              <td class="text-end tabular-nums {% if job.failed_count %}text-danger fw-semibold{% endif %}">{{ job.failed_count }}</td>
+              <td class="text-end">
+                {% if job.error_report_csv %}
+                  <a href="{% url 'inventory:import_errors' job.pk %}" class="btn btn-outline-danger btn-sm py-0 px-2">CSV</a>
+                {% else %}&mdash;{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state py-3"><span class="small">No bulk imports recorded in this workspace yet.</span></div>
+  {% endif %}
+</div>
+{% endblock %}

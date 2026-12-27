@@ -54,6 +54,6 @@ class AlertsAndWhatsAppTests(TestCase):
         self.assertEqual(test_log.status, WhatsAppMessageLog.STATUS_TEST_MODE)
 
     def test_alert_views_render(self):
-        self.assertEqual(self.client.get(reverse("alerts:centre")).status_code, 200)
         self.client.force_login(self.user)
+        self.assertEqual(self.client.get(reverse("alerts:centre")).status_code, 200)
         self.assertEqual(self.client.get(reverse("alerts:preferences")).status_code, 200)

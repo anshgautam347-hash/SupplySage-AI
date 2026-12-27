@@ -25,6 +25,13 @@ class Shipment(models.Model):
         (STATUS_CANCELLED, "Cancelled"),
     ]
 
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="shipments",
+    )
     reference = models.CharField(max_length=50, unique=True, db_index=True)
     purchase_order = models.ForeignKey(
         PurchaseOrder,

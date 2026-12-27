@@ -31,6 +31,7 @@ Allowed intents:
 - "supplier_performance": which suppliers have the best or worst delivery performance
 - "delayed_shipments": which shipments are delayed or may cause stockouts
 - "excess_inventory": which products have excess inventory
+- "unsupported": any question unrelated to supply-chain management
 
 Keys:
 "intent": one of the allowed intents above
@@ -43,7 +44,7 @@ Question: {question}
 """
 
 
-def answer(question):
+def answer(question, workspace=None):
     """Full pipeline: ask Gemini -> validate JSON -> resolve product -> run backend service."""
     raw = ask_gemini(PROMPT.format(question=question))
     try:
@@ -55,7 +56,7 @@ def answer(question):
     intent_name = intent["intent"]
 
     if intent_name == "replenishment_recommendations":
-        plan = [r for r in build_replenishment_plan() if r.needs_replenishment][:8]
+        plan = [r for r in build_replenishment_plan(workspace=workspace) if r.needs_replenishment][:8]
         return {
             "type": "replenishment_recommendations",
             "count": len(plan),
@@ -76,7 +77,7 @@ def answer(question):
         }
 
     if intent_name == "supplier_performance":
-        metrics = get_all_supplier_performance()
+        metrics = get_all_supplier_performance(workspace=workspace)
         return {
             "type": "supplier_performance",
             "suppliers": [
@@ -96,10 +97,12 @@ def answer(question):
         }
 
     if intent_name == "delayed_shipments":
-        delayed = list(
-            Shipment.objects.select_related("supplier", "purchase_order", "purchase_order__product")
-            .filter(status=Shipment.STATUS_DELAYED)[:8]
+        qs = Shipment.objects.select_related("supplier", "purchase_order", "purchase_order__product").filter(
+            status=Shipment.STATUS_DELAYED
         )
+        if workspace is not None:
+            qs = qs.filter(workspace=workspace)
+        delayed = list(qs[:8])
         impacts = [analyze_shipment_delay_impact(s) for s in delayed]
         return {
             "type": "delayed_shipments",
@@ -120,7 +123,7 @@ def answer(question):
         }
 
     if intent_name == "excess_inventory":
-        assessments = [a for a in assess_all_products() if a.is_excess_stock][:8]
+        assessments = [a for a in assess_all_products(workspace=workspace) if a.is_excess_stock][:8]
         return {
             "type": "excess_inventory",
             "count": len(assessments),
@@ -139,7 +142,7 @@ def answer(question):
         }
 
     if intent_name == "high_risk_summary":
-        assessments = assess_all_products()
+        assessments = assess_all_products(workspace=workspace)
         top_items = [a for a in assessments if a.risk_level in ("High", "Medium")][:5]
         return {
             "type": "high_risk_summary",
@@ -169,9 +172,10 @@ def answer(question):
         }
 
     if intent_name == "financial_exposure":
-        product = resolve_product(intent["product"]) if intent.get("product") else None
+        product = resolve_product(intent["product"], workspace=workspace) if intent.get("product") else None
         impact = analyze_financial_impact(
             product=product,
+            workspace=workspace,
             demand_increase_pct=intent["demand_increase_pct"],
             supplier_delay_days=int(intent["supplier_delay_days"]),
             duration_days=int(intent["duration_days"]),
@@ -197,7 +201,7 @@ def answer(question):
             "calculation_source": "SupplySage Python Financial Analytics (analyze_financial_impact)",
         }
 
-    product = resolve_product(intent["product"])
+    product = resolve_product(intent["product"], workspace=workspace)
 
     if intent_name == "simulate":
         sim_input = SimulationInput(

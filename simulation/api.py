@@ -1,11 +1,12 @@
 from dataclasses import asdict
 
 from django.shortcuts import get_object_or_404
-from rest_framework import serializers, status
-from rest_framework.decorators import api_view
+from rest_framework import permissions, serializers, status
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
 from inventory.models import Product
+from workspaces.services import get_user_workspace
 
 from .monte_carlo import (
     DEFAULT_ITERATIONS,
@@ -47,8 +48,10 @@ class MonteCarloInputSerializer(DeterministicSimulationSerializer):
 
 
 @api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
 def run_simulation_api(request):
     """Run a deterministic scenario simulation via REST API."""
+    workspace = get_user_workspace(request.user)
     serializer = DeterministicSimulationSerializer(data=request.data)
     if not serializer.is_valid():
         return Response(
@@ -57,7 +60,7 @@ def run_simulation_api(request):
         )
 
     data = serializer.validated_data
-    product = get_object_or_404(Product, pk=data["product_id"])
+    product = get_object_or_404(Product.objects.filter(workspace=workspace), pk=data["product_id"])
 
     comp = run_product_simulation(
         product,
@@ -85,8 +88,10 @@ def run_simulation_api(request):
 
 
 @api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
 def run_monte_carlo_api(request):
     """Run a stochastic Monte Carlo simulation via REST API."""
+    workspace = get_user_workspace(request.user)
     serializer = MonteCarloInputSerializer(data=request.data)
     if not serializer.is_valid():
         return Response(
@@ -95,7 +100,7 @@ def run_monte_carlo_api(request):
         )
 
     data = serializer.validated_data
-    product = get_object_or_404(Product, pk=data["product_id"])
+    product = get_object_or_404(Product.objects.filter(workspace=workspace), pk=data["product_id"])
 
     result = run_monte_carlo_simulation(
         product,
@@ -111,8 +116,10 @@ def run_monte_carlo_api(request):
 
 
 @api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
 def run_strategy_comparison_api(request):
     """Compare Traditional vs SupplySage strategies under identical Monte Carlo runs."""
+    workspace = get_user_workspace(request.user)
     serializer = MonteCarloInputSerializer(data=request.data)
     if not serializer.is_valid():
         return Response(
@@ -121,7 +128,7 @@ def run_strategy_comparison_api(request):
         )
 
     data = serializer.validated_data
-    product = get_object_or_404(Product, pk=data["product_id"])
+    product = get_object_or_404(Product.objects.filter(workspace=workspace), pk=data["product_id"])
 
     comparison = compare_inventory_strategies(
         product,

@@ -154,6 +154,11 @@ def generate_demand_forecast(
     total_7d = round(float(sum(forecast_values)), 2)
     daily_avg = round(total_7d / horizon_days, 2) if horizon_days > 0 else 0.0
 
+    span_days = (hist_dates[-1] - hist_dates[0]).days + 1
+    missing_days = max(0, span_days - len(hist_dates))
+    if missing_days > 0:
+        notes += f" Note: {missing_days} missing calendar date(s) detected in historical span."
+
     return ForecastResult(
         product_id=product.id,
         product_name=product.name,

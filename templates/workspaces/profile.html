@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Profile & Workspace{% endblock %}
+{% block page_title %}Account &amp; Workspace Settings{% endblock %}
+{% block page_subtitle %}Manage your personal profile and isolated business workspace configuration{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="panel">
+      <div class="panel-header"><h2 class="panel-title">Profile &amp; Workspace Details</h2></div>
+      <div class="panel-body p-4">
+        <form method="post">
+          {% csrf_token %}
+          <div class="form-section-title">User Account</div>
+          <div class="row g-3 mb-4">
+            <div class="col-md-6">
+              <label class="form-label">Username</label>
+              <input type="text" class="form-control" value="{{ user.username }}" disabled>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Email</label>
+              <input type="email" name="email" class="form-control" value="{{ user.email }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">First Name</label>
+              <input type="text" name="first_name" class="form-control" value="{{ user.first_name }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Last Name</label>
+              <input type="text" name="last_name" class="form-control" value="{{ user.last_name }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Job Title</label>
+              <input type="text" name="job_title" class="form-control" value="{{ profile.job_title }}" placeholder="e.g. Supply Chain Manager">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Phone</label>
+              <input type="text" name="phone" class="form-control" value="{{ profile.phone }}">
+            </div>
+          </div>
+
+          <div class="form-section-title">Workspace Isolation Settings</div>
+          <div class="row g-3 mb-4">
+            <div class="col-md-5">
+              <label class="form-label">Workspace Name</label>
+              <input type="text" name="workspace_name" class="form-control" value="{{ workspace.name }}" required>
+            </div>
+            <div class="col-md-5">
+              <label class="form-label">Company Name</label>
+              <input type="text" name="company_name" class="form-control" value="{{ workspace.company_name }}">
+            </div>
+            <div class="col-md-2">
+              <label class="form-label">Currency</label>
+              <input type="text" name="currency" class="form-control" value="{{ workspace.currency }}" maxlength="8">
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center border-top pt-3">
+            <a href="{% url 'password_change' %}" class="btn btn-outline-secondary btn-sm">Change Password</a>
+            <button type="submit" class="btn btn-primary-ss btn-sm">Save Settings</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

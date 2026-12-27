@@ -33,6 +33,11 @@ def validate_intent(data):
         raise ValueError("The model reply must be a JSON object.")
 
     intent = data.get("intent")
+    if intent == "unsupported":
+        raise ValueError(
+            "I can only assist with supply-chain questions (inventory risk, forecasting, "
+            "simulations, strategy comparison, suppliers, procurement, or shipments)."
+        )
     if intent not in ALLOWED_INTENTS:
         raise ValueError(f"Unsupported intent: {intent}")
 
