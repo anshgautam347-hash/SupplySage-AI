@@ -1,4 +1,4 @@
-﻿"""Strict intent validation for Gemini AI Copilot structured JSON output."""
+"""Strict intent validation for Gemini AI Copilot structured JSON output."""
 
 ALLOWED_INTENTS = {
     "simulate",
@@ -10,6 +10,7 @@ ALLOWED_INTENTS = {
     "supplier_performance",
     "delayed_shipments",
     "excess_inventory",
+    "stock_status",
 }
 
 PRODUCT_REQUIRED_INTENTS = {"simulate", "explain_risk", "compare_strategies"}

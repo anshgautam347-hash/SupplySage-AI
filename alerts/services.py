@@ -166,26 +166,34 @@ def send_whatsapp_alert(alert: Alert, user) -> WhatsAppMessageLog:
             error_message="WHATSAPP_ACCESS_TOKEN / WHATSAPP_PHONE_NUMBER_ID not configured (test mode).",
         )
 
+    # Meta wants digits only, for example 918983376954 (no +, spaces or dashes).
+    to_number = "".join(ch for ch in pref.whatsapp_phone if ch.isdigit())
+
+    template_payload = {
+        "name": template_name,
+        "language": {"code": "en_US"},
+    }
+    # Only templates that have variables (like {{1}}) need components.
+    # Set WHATSAPP_TEMPLATE_VARS=1 in .env for such templates. hello_world takes none.
+    if os.environ.get("WHATSAPP_TEMPLATE_VARS", "0").strip() == "1":
+        template_payload["components"] = [
+            {
+                "type": "body",
+                "parameters": [
+                    {"type": "text", "text": alert.severity},
+                    {"type": "text", "text": alert.title[:100]},
+                    {"type": "text", "text": alert.recommended_action[:150] or "Review in SupplySage AI"},
+                ],
+            }
+        ]
+
     url = f"https://graph.facebook.com/v20.0/{phone_id}/messages"
     body = json.dumps(
         {
             "messaging_product": "whatsapp",
-            "to": pref.whatsapp_phone.lstrip("+"),
+            "to": to_number,
             "type": "template",
-            "template": {
-                "name": template_name,
-                "language": {"code": "en_US"},
-                "components": [
-                    {
-                        "type": "body",
-                        "parameters": [
-                            {"type": "text", "text": alert.severity},
-                            {"type": "text", "text": alert.title[:100]},
-                            {"type": "text", "text": alert.recommended_action[:150] or "Review in SupplySage AI"},
-                        ],
-                    }
-                ],
-            },
+            "template": template_payload,
         }
     ).encode("utf-8")
 
@@ -209,7 +217,12 @@ def send_whatsapp_alert(alert: Alert, user) -> WhatsAppMessageLog:
                 http_status=resp.status,
             )
     except urllib.error.HTTPError as exc:
-        logger.warning("WhatsApp Cloud API HTTP error %s", exc.code)
+        # Read Meta's reason so the delivery log shows it, not just the status code.
+        try:
+            meta_detail = exc.read().decode("utf-8", errors="replace")
+        except Exception:
+            meta_detail = ""
+        logger.warning("WhatsApp Cloud API HTTP error %s: %s", exc.code, meta_detail)
         return WhatsAppMessageLog.objects.create(
             alert=alert,
             recipient_phone=pref.whatsapp_phone,
@@ -217,7 +230,7 @@ def send_whatsapp_alert(alert: Alert, user) -> WhatsAppMessageLog:
             payload_summary=alert.title,
             status=WhatsAppMessageLog.STATUS_FAILED,
             http_status=exc.code,
-            error_message=f"HTTP {exc.code}",
+            error_message=f"HTTP {exc.code}: {meta_detail}"[:240],
         )
     except Exception as exc:
         logger.warning("WhatsApp Cloud API request failed: %s", exc)
@@ -229,3 +242,7 @@ def send_whatsapp_alert(alert: Alert, user) -> WhatsAppMessageLog:
             status=WhatsAppMessageLog.STATUS_FAILED,
             error_message=str(exc)[:240],
         )
+
+from alerts.twilio_whatsapp import send_whatsapp_alert  # Twilio sender (replaces the old Meta one above)
+
+from alerts.twilio_whatsapp import send_whatsapp_alert  # Twilio sender (replaces the old Meta one above)

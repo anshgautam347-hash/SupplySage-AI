@@ -1,4 +1,4 @@
-﻿"""
+"""
 Gemini AI Copilot orchestrator.
 
 Gemini parses natural-language questions into validated structured JSON intents.
@@ -10,6 +10,7 @@ from dataclasses import asdict
 from ai_copilot.gemini_client import ask_gemini
 from ai_copilot.intent import validate_intent
 from ai_copilot.resolver import resolve_product
+from inventory.models import Product
 from logistics.models import Shipment
 from logistics.services import analyze_shipment_delay_impact
 from procurement.services import build_replenishment_plan
@@ -22,20 +23,26 @@ from suppliers.services import get_all_supplier_performance
 
 PROMPT = """You convert a supply chain question into strict JSON only (no markdown fences).
 Allowed intents:
+- "stock_status": current stock, days of cover, or run-out timing for one named product; OR, if no product is named, a list of products that are short or at their reorder level
 - "explain_risk": explain risk for one named product
 - "high_risk_summary": list products with highest stockout risk or needing immediate attention
 - "simulate": simulate demand change / supplier delay for one named product
 - "compare_strategies": compare traditional vs SupplySage inventory strategy for one named product
 - "financial_exposure": explain financial exposure (optionally for one named product and scenario)
-- "replenishment_recommendations": which products should be reordered today and suggested quantities
+- "replenishment_recommendations": which products should be reordered today, suggested quantities and their suppliers
 - "supplier_performance": which suppliers have the best or worst delivery performance
 - "delayed_shipments": which shipments are delayed or may cause stockouts
 - "excess_inventory": which products have excess inventory
 - "unsupported": any question unrelated to supply-chain management
 
+Examples:
+- "When will Sensor run out?" -> stock_status with product "Sensor"
+- "What is short right now?" -> stock_status with no product
+- "What should we order and from whom?" -> replenishment_recommendations
+
 Keys:
 "intent": one of the allowed intents above
-"product": product name or SKU (required for explain_risk, simulate, compare_strategies; optional for financial_exposure)
+"product": product name or SKU (required for explain_risk, simulate, compare_strategies; optional for stock_status and financial_exposure)
 "demand_increase_pct": number from -80 to 500 (optional; default 0)
 "supplier_delay_days": integer from 0 to 180 (optional; default 0)
 "duration_days": integer from 1 to 180 (optional; default 30)
@@ -44,16 +51,97 @@ Question: {question}
 """
 
 
+def _strip_fences(text):
+    """Remove markdown code fences that the model sometimes adds around its JSON."""
+    text = (text or "").strip()
+    if text.startswith("```"):
+        text = text.strip("`").strip()
+        if text.lower().startswith("json"):
+            text = text[4:]
+    return text.strip()
+
+
+def _stock_facts(product):
+    """Stock numbers for one product, read live from the database fields."""
+    stock = int(product.current_stock or 0)
+    reorder = int(product.reorder_level or 0)
+    demand = float(product.average_daily_demand or 0)
+    lead = int(product.supplier_lead_time_days or 0)
+    days = round(stock / demand, 1) if demand > 0 else None
+    return {
+        "product_id": product.id,
+        "sku": product.sku,
+        "product_name": product.name,
+        "current_stock": stock,
+        "reorder_level": reorder,
+        "average_daily_demand": round(demand, 2),
+        "days_of_cover": days,
+        "supplier_name": product.supplier.name if product.supplier_id else None,
+        "lead_time_days": lead,
+        "below_reorder_level": stock <= reorder,
+        "will_run_out_before_restock": days is not None and days < lead,
+    }
+
+
+def _stock_sentence(f):
+    name = f["product_name"]
+    stock = f["current_stock"]
+    if stock <= 0:
+        return f"{name} is out of stock. Order now."
+    if f["days_of_cover"] is None:
+        return f"{name} has {stock} units. No daily demand is recorded, so run-out time cannot be estimated."
+    if f["will_run_out_before_restock"]:
+        return (f"{name} has {stock} units, about {f['days_of_cover']} days of cover. "
+                f"That is less than its {f['lead_time_days']}-day supplier lead time, so order now.")
+    if f["below_reorder_level"]:
+        return f"{name} has {stock} units, at or below its reorder level of {f['reorder_level']}. Reorder soon."
+    return f"{name} has {stock} units, about {f['days_of_cover']} days of cover. Stock is healthy."
+
+
 def answer(question, workspace=None):
     """Full pipeline: ask Gemini -> validate JSON -> resolve product -> run backend service."""
     raw = ask_gemini(PROMPT.format(question=question))
     try:
-        parsed = json.loads(raw)
+        parsed = json.loads(_strip_fences(raw))
     except (TypeError, json.JSONDecodeError) as exc:
         raise ValueError("AI model returned malformed JSON. Please rephrase your question.") from exc
 
     intent = validate_intent(parsed)
     intent_name = intent["intent"]
+
+    if intent_name == "stock_status":
+        if intent.get("product"):
+            product = resolve_product(intent["product"], workspace=workspace)
+            facts = _stock_facts(product)
+            return {
+                "type": "stock_status",
+                "scope": f"{product.name} ({product.sku})",
+                **facts,
+                "explanation": _stock_sentence(facts),
+                "calculation_source": "SupplySage live inventory data (current stock, average daily demand, lead time)",
+            }
+
+        products = Product.objects.select_related("supplier")
+        if workspace is not None:
+            products = products.filter(workspace=workspace)
+        rows = [_stock_facts(p) for p in products]
+        shortages = [r for r in rows if r["will_run_out_before_restock"] or r["below_reorder_level"]]
+        shortages.sort(key=lambda r: (r["days_of_cover"] is None, r["days_of_cover"] or 0))
+        if not rows:
+            explanation = "There are no products in your workspace yet."
+        elif not shortages:
+            explanation = f"None of your {len(rows)} product(s) are short or at their reorder level."
+        else:
+            explanation = (f"{len(shortages)} of your {len(rows)} product(s) will run out before a new order "
+                           "arrives or are at their reorder level.")
+        return {
+            "type": "shortage_check",
+            "total_products": len(rows),
+            "shortage_count": len(shortages),
+            "products": shortages[:8],
+            "explanation": explanation,
+            "calculation_source": "SupplySage live inventory data (days of cover vs supplier lead time)",
+        }
 
     if intent_name == "replenishment_recommendations":
         plan = [r for r in build_replenishment_plan(workspace=workspace) if r.needs_replenishment][:8]
@@ -62,9 +150,10 @@ def answer(question, workspace=None):
             "count": len(plan),
             "items": [
                 {
-                    "product_id": r.product.id,
                     "sku": r.product.sku,
                     "product_name": r.product.name,
+                    "supplier_name": r.product.supplier.name if r.product.supplier_id else None,
+                    "lead_time_days": int(r.product.supplier_lead_time_days or 0),
                     "available_stock": r.available_stock,
                     "dynamic_reorder_point": r.dynamic_reorder_point,
                     "recommended_order_quantity": r.recommended_order_quantity,

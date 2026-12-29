@@ -1,287 +1,736 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}AI Copilot{% endblock %}
 {% block page_title %}AI Copilot{% endblock %}
-{% block page_subtitle %}Natural-language interface for risk explanation and deterministic disruption simulation{% endblock %}
+{% block page_subtitle %}Ask about stock, suppliers, forecasts, risks and shipments{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/smart-chat.css' %}">{% endblock %}
 
 {% block content %}
-<div class="row g-3">
-  <div class="col-lg-8">
-    <div class="panel chat-shell">
-      <div class="panel-header">
-        <div class="d-flex align-items-center gap-2">
-          <i class="bi bi-chat-square-text text-primary"></i>
-          <h2 class="panel-title">SupplySage Assistant</h2>
-        </div>
-        <div>
-          {% if gemini_configured %}
-            <span class="status-badge status-success">Gemini Configured</span>
-          {% else %}
-            <span class="status-badge status-warning">API Key Required</span>
-          {% endif %}
-        </div>
-      </div>
+<style>
+  .sc-result-head { font-size: 14px; font-weight: 600; color: #111b21; margin-bottom: 2px; }
+  .sc-result-note { font-size: 13px; line-height: 18px; color: #54656f; margin-bottom: 8px; }
+  .sc-data-wrap { overflow-x: auto; margin: 4px 0 2px; }
+  .sc-data { width: 100%; border-collapse: collapse; font-size: 12.5px; line-height: 17px; }
+  .sc-data th {
+    font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px;
+    color: #667781; text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid #e9edef; white-space: nowrap;
+  }
+  .sc-data td { padding: 7px 12px 7px 0; border-bottom: 1px solid #f0f2f5; vertical-align: top; color: #111b21; }
+  .sc-data tr:last-child td { border-bottom: 0; }
+  .sc-data .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .sc-data th.num { text-align: right; }
+  .sc-data .code { white-space: nowrap; color: #54656f; }
+  .sc-muted { color: #8696a0; }
+  .sc-pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .sc-pill.red { background: #fde2e1; color: #b42318; }
+  .sc-pill.amber { background: #fef3c7; color: #92400e; }
+  .sc-pill.green { background: #d9fdd3; color: #075e54; }
+  .sc-kv { margin: 2px 0 4px; }
+  .sc-kv-row { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-bottom: 1px solid #f0f2f5; font-size: 13px; }
+  .sc-kv-row span:first-child { color: #667781; }
+  .sc-kv-row span:last-child { color: #111b21; text-align: right; font-variant-numeric: tabular-nums; }
+  .sc-list-title { font-size: 12.5px; font-weight: 600; color: #667781; margin: 8px 0 2px; }
+  .sc-ul { margin: 0 0 4px; padding-left: 18px; font-size: 13px; line-height: 18px; }
+  .sc-foot { font-size: 11px; color: #8696a0; margin-top: 8px; line-height: 15px; }
+</style>
 
-      <div class="chat-messages" id="copilotMessages" aria-live="polite">
-        <div class="chat-msg chat-msg-assistant">
-          <div class="fw-semibold small mb-1">SupplySage AI Copilot</div>
-          <div class="small text-secondary">
-            Ask me to <strong>explain inventory risk</strong> for a product or <strong>simulate a disruption scenario</strong> (demand change %, supplier delay days, and duration). All numbers are computed by the existing Django backend services.
-          </div>
-        </div>
-        {% if not user.is_authenticated %}
-          <div class="notice-bar small">
-            <i class="bi bi-lock me-1"></i>
-            <a href="{% url 'login' %}?next={% url 'ai_copilot:index' %}">Sign in</a> to submit questions to the AI Copilot endpoint.
-          </div>
-        {% endif %}
-        {% if not gemini_configured %}
-          <div class="notice-bar small">
-            <i class="bi bi-exclamation-triangle me-1 text-warning"></i>
-            <code>GEMINI_API_KEY</code> and <code>GEMINI_MODEL</code> are not set in your environment. Configure them in <code>.env</code> to enable live Gemini responses.
-          </div>
-        {% endif %}
-      </div>
+<div class="sc-wrap" id="scWrap"
+     data-endpoint="{% url 'ai_copilot:ask' %}"
+     data-login="{% url 'login' %}?next={% url 'ai_copilot:index' %}"
+     data-locked="{% if user.is_authenticated %}0{% else %}1{% endif %}"
+     data-gemini="{% if gemini_configured %}1{% else %}0{% endif %}">
 
-      <div class="chat-composer">
-        <form id="copilotForm" class="d-flex gap-2" data-endpoint="{% url 'ai_copilot:ask' %}">
-          {% csrf_token %}
-          <input
-            type="text"
-            id="copilotInput"
-            class="form-control form-control-sm"
-            placeholder="e.g., Simulate a 30% demand increase and 7 day delay for ELEC-101 over 30 days"
-            autocomplete="off"
-            {% if not user.is_authenticated %}disabled{% endif %}
-          >
-          <button
-            type="submit"
-            id="copilotSendBtn"
-            class="btn btn-primary-ss btn-sm text-nowrap px-3"
-            {% if not user.is_authenticated %}disabled{% endif %}
-          >
-            <i class="bi bi-send me-1"></i>Ask
-          </button>
-        </form>
-      </div>
+  <aside class="sc-side" aria-label="Chat list">
+    <div class="sc-side-head">
+      <span class="sc-side-title">Chats</span>
+      <button type="button" class="sc-icon-btn" id="scNewBtn" title="New chat" aria-label="New chat"><i class="bi bi-pencil-square"></i></button>
     </div>
-  </div>
-
-  <div class="col-lg-4">
-    <div class="panel mb-3">
-      <div class="panel-header">
-        <h2 class="panel-title">Supported Capabilities</h2>
-      </div>
-      <div class="panel-body small text-secondary">
-        <div class="mb-2">
-          <div class="fw-semibold text-dark"><i class="bi bi-shield-exclamation me-1 text-primary"></i>Risk Explanation &amp; Priority Summary</div>
-          <div>Identifies highest-risk SKUs or explains risk factors for a specific product.</div>
-        </div>
-        <div class="mb-2">
-          <div class="fw-semibold text-dark"><i class="bi bi-sliders2 me-1 text-primary"></i>What-If Simulation</div>
-          <div>Runs deterministic and Monte Carlo simulations for demand shifts and supplier delays.</div>
-        </div>
-        <div class="mb-2">
-          <div class="fw-semibold text-dark"><i class="bi bi-bar-chart-steps me-1 text-primary"></i>Strategy Benchmarking</div>
-          <div>Compares Traditional vs. SupplySage inventory strategies using common random numbers.</div>
-        </div>
-        <div>
-          <div class="fw-semibold text-dark"><i class="bi bi-currency-dollar me-1 text-primary"></i>Financial Exposure</div>
-          <div>Summarizes acquisition value at risk, excess inventory, and simulated unmet-demand exposure.</div>
-        </div>
-      </div>
+    <div class="sc-search">
+      <i class="bi bi-search"></i>
+      <input id="scSearch" type="text" placeholder="Search or start new chat" autocomplete="off">
     </div>
+    <ul class="sc-list" id="scList"></ul>
+  </aside>
 
-    {% if suggestions %}
-      <div class="panel">
-        <div class="panel-header">
-          <h2 class="panel-title">Example Queries</h2>
-        </div>
-        <div class="panel-body d-flex flex-column gap-2">
-          {% for q in suggestions %}
-            <button type="button" class="suggestion-chip" data-query="{{ q }}">{{ q }}</button>
-          {% endfor %}
+  <section class="sc-main">
+    <header class="sc-header">
+      <button type="button" class="sc-icon-btn sc-back" id="scBack" aria-label="Back to chats"><i class="bi bi-arrow-left"></i></button>
+      <div class="sc-avatar sc-avatar-sm"><i class="bi bi-robot"></i></div>
+      <div class="sc-head-text">
+        <div class="sc-head-name">SupplySage AI Assistant</div>
+        <div class="sc-head-status" id="scStatus"></div>
+      </div>
+      <button type="button" class="sc-icon-btn" id="scSearchBtn" aria-label="Search chats"><i class="bi bi-search"></i></button>
+      <div class="sc-menu">
+        <button type="button" class="sc-icon-btn" id="scMenuBtn" aria-label="Menu"><i class="bi bi-three-dots-vertical"></i></button>
+        <div class="sc-menu-pop" id="scMenuPop">
+          <button type="button" id="scNewChat">New chat</button>
+          <button type="button" id="scClearChat">Clear this chat</button>
         </div>
       </div>
-    {% endif %}
-  </div>
+    </header>
+
+    <div class="sc-messages" id="scMessages" aria-live="polite"></div>
+
+    <form class="sc-composer" id="scForm">
+      {% csrf_token %}
+      <div class="sc-emoji-pop" id="scEmojiPop"></div>
+      <button type="button" class="sc-icon-btn" id="scEmojiBtn" aria-label="Emoji"><i class="bi bi-emoji-smile"></i></button>
+      <textarea id="scInput" class="sc-input" rows="1" placeholder="Type a message" aria-label="Message" {% if not user.is_authenticated %}disabled{% endif %}></textarea>
+      <button type="button" class="sc-icon-btn sc-mic" id="scMicBtn" aria-label="Voice input" title="Voice input" style="display:none"><i class="bi bi-mic"></i></button>
+      <button type="submit" class="sc-send" id="scSend" aria-label="Send" {% if not user.is_authenticated %}disabled{% endif %}><i class="bi bi-send-fill"></i></button>
+    </form>
+  </section>
 </div>
+{{ suggestions|json_script:"scSuggestions" }}
 {% endblock %}
 
 {% block extra_js %}
 <script>
 (function () {
   "use strict";
-  const form = document.getElementById("copilotForm");
-  const input = document.getElementById("copilotInput");
-  const sendBtn = document.getElementById("copilotSendBtn");
-  const messages = document.getElementById("copilotMessages");
-  if (!form || !input || !messages) return;
+  var KEY = "scChats-v2";
+  var wrap = document.getElementById("scWrap");
+  if (!wrap) return;
+  var form = document.getElementById("scForm");
+  var input = document.getElementById("scInput");
+  var sendBtn = document.getElementById("scSend");
+  var micBtn = document.getElementById("scMicBtn");
+  var msgEl = document.getElementById("scMessages");
+  var listEl = document.getElementById("scList");
+  var searchEl = document.getElementById("scSearch");
+  var statusEl = document.getElementById("scStatus");
+  var menuBtn = document.getElementById("scMenuBtn");
+  var menuPop = document.getElementById("scMenuPop");
+  var emojiBtn = document.getElementById("scEmojiBtn");
+  var emojiPop = document.getElementById("scEmojiPop");
+  var backBtn = document.getElementById("scBack");
+  var searchBtn = document.getElementById("scSearchBtn");
+  var endpoint = wrap.getAttribute("data-endpoint");
+  var loginUrl = wrap.getAttribute("data-login");
+  var locked = wrap.getAttribute("data-locked") === "1";
+  var hasGemini = wrap.getAttribute("data-gemini") === "1";
+  var suggestions = [];
+  try { suggestions = JSON.parse(document.getElementById("scSuggestions").textContent) || []; } catch (e) { suggestions = []; }
+  suggestions = suggestions.slice(0, 4);
+  var busy = false;
 
-  function escapeHtml(value) {
-    const div = document.createElement("div");
-    div.textContent = value == null ? "" : String(value);
-    return div.innerHTML;
+  function newChat() {
+    return { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), title: "New chat", unread: 0, messages: [] };
   }
 
-  function appendMessage(role, htmlContent) {
-    const node = document.createElement("div");
-    node.className = "chat-msg chat-msg-" + role;
-    node.innerHTML = htmlContent;
-    messages.appendChild(node);
-    messages.scrollTop = messages.scrollHeight;
-    return node;
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (s && s.chats && s.chats.length) return s;
+    } catch (e) { /* broken storage: start fresh */ }
+    var c = newChat();
+    return { activeId: c.id, chats: [c] };
   }
 
-  function formatMoney(v) {
-    const n = Number(v || 0);
-    return "$" + n.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  var state = load();
+
+  // Keep only conversations that have messages, plus the one currently open.
+  function prune() {
+    state.chats = state.chats.filter(function (c) {
+      return c.messages.length > 0 || c.id === state.activeId;
+    });
+    if (!state.chats.length) {
+      var c = newChat();
+      state.chats.push(c);
+      state.activeId = c.id;
+    }
+    if (!state.chats.some(function (c) { return c.id === state.activeId; })) {
+      state.activeId = state.chats[0].id;
+    }
   }
 
-  function renderSourceTag(data) {
-    return data.calculation_source
-      ? `<div class="border-top mt-2 pt-1 text-muted" style="font-size:11px;"><strong>Source:</strong> ${escapeHtml(data.calculation_source)}</div>`
+  function save() {
+    prune();
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ }
+  }
+
+  function active() {
+    var c = state.chats.filter(function (x) { return x.id === state.activeId; })[0];
+    if (!c) { c = state.chats[0]; state.activeId = c.id; }
+    return c;
+  }
+
+  function esc(v) {
+    return String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function fmtTime(ts) {
+    return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function dayLabel(ts) {
+    var d = new Date(ts);
+    var now = new Date();
+    var yesterday = new Date();
+    yesterday.setDate(now.getDate() - 1);
+    if (d.toDateString() === now.toDateString()) return "Today";
+    if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+    return d.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+  }
+
+  function summary(data) {
+    if (!data || typeof data !== "object") return String(data || "");
+    if (data.explanation) return data.explanation;
+    return data.type ? prettify(String(data.type)) : "Answer";
+  }
+
+  function preview(c) {
+    var m = c.messages[c.messages.length - 1];
+    if (!m) return "No messages yet";
+    if (m.role === "user") return m.text;
+    if (m.role === "error") return "Error: " + m.text;
+    return summary(m.data);
+  }
+
+  /* ---------- Answer formatting ---------- */
+
+  function prettify(key) {
+    var s = String(key).replace(/_/g, " ");
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function isNum(v) {
+    return typeof v === "number" && isFinite(v);
+  }
+
+  // Colour tag for words such as "Order now" or "High".
+  function pillFor(text) {
+    var t = String(text).toLowerCase();
+    if (/^(high|order now|yes|out of stock)$/.test(t)) return "red";
+    if (/^(medium|reorder soon|watch)$/.test(t)) return "amber";
+    if (/^(low|healthy|no)$/.test(t)) return "green";
+    return null;
+  }
+
+  // Turns one value into display HTML, using the column's options.
+  function formatCell(col, row) {
+    var v = col.f ? col.f(row) : row[col.k];
+    if (v === null || v === undefined || v === "") {
+      return '<span class="sc-muted">' + esc(col.fallback || "—") + "</span>";
+    }
+    var text;
+    if (typeof v === "boolean") {
+      text = v ? "Yes" : "No";
+    } else if (col.money && isNum(v)) {
+      text = "$" + v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    } else if (col.pct && isNum(v)) {
+      text = (v <= 1 ? v * 100 : v).toLocaleString(undefined, { maximumFractionDigits: 1 }) + "%";
+    } else if (isNum(v)) {
+      text = v.toLocaleString(undefined, { maximumFractionDigits: col.dec === undefined ? 1 : col.dec }) + (col.suffix || "");
+    } else {
+      text = String(v);
+    }
+    var pill = col.pill ? pillFor(text) : null;
+    if (pill) return '<span class="sc-pill ' + pill + '">' + esc(text) + "</span>";
+    return esc(text);
+  }
+
+  function isRightAligned(col) {
+    return !!(col.num || col.money || col.pct);
+  }
+
+  function dataTable(cols, rows) {
+    var shown = rows.slice(0, 10);
+    var head = cols.map(function (c) {
+      return '<th class="' + (isRightAligned(c) ? "num" : "") + '">' + esc(c.l) + "</th>";
+    }).join("");
+    var body = shown.map(function (r) {
+      return "<tr>" + cols.map(function (c) {
+        var cls = (isRightAligned(c) ? "num " : "") + (c.code ? "code" : "");
+        return '<td class="' + cls.trim() + '">' + formatCell(c, r) + "</td>";
+      }).join("") + "</tr>";
+    }).join("");
+    var more = rows.length > shown.length
+      ? '<div class="sc-foot">Showing ' + shown.length + " of " + rows.length + ".</div>"
       : "";
+    return '<div class="sc-data-wrap"><table class="sc-data"><thead><tr>' + head +
+      "</tr></thead><tbody>" + body + "</tbody></table></div>" + more;
   }
 
-  function renderStructuredResult(data) {
-    if (data.type === "risk") {
-      const level = String(data.risk_level || "Unknown");
-      const badgeClass = level === "High" ? "status-danger" : (level === "Medium" ? "status-warning" : "status-success");
-      const actions = Array.isArray(data.actions)
-        ? data.actions.map(a => "<li>" + escapeHtml(a) + "</li>").join("")
+  function kvBlock(cols, data) {
+    return '<div class="sc-kv">' + cols.map(function (c) {
+      return '<div class="sc-kv-row"><span>' + esc(c.l) + "</span><span>" + formatCell(c, data) + "</span></div>";
+    }).join("") + "</div>";
+  }
+
+  function headBlock(title, explanation) {
+    return '<div class="sc-result-head">' + esc(title) + "</div>" +
+      (explanation ? '<div class="sc-result-note">' + esc(explanation) + "</div>" : "");
+  }
+
+  function footBlock(data) {
+    if (!data.calculation_source) return "";
+    var src = String(data.calculation_source).replace(/\s*\(.*\)\s*$/, "");
+    return '<div class="sc-foot">Source: ' + esc(src) + "</div>";
+  }
+
+  function detailsBlock(data) {
+    return '<details class="sc-details"><summary>Full details</summary><pre>' +
+      esc(JSON.stringify(data, null, 2)) + "</pre></details>";
+  }
+
+  function shortageAction(r) {
+    return r.will_run_out_before_restock ? "Order now" : "Reorder soon";
+  }
+
+  function stockAction(r) {
+    if (r.current_stock <= 0 || r.will_run_out_before_restock) return "Order now";
+    if (r.below_reorder_level) return "Reorder soon";
+    return "Healthy";
+  }
+
+  // Layouts for the answer types the copilot returns.
+  var VIEWS = {
+    replenishment_recommendations: {
+      title: "Reorder recommendations",
+      rows: "items",
+      cols: [
+        { k: "product_name", l: "Product" },
+        { k: "sku", l: "SKU", code: true },
+        { k: "supplier_name", l: "Supplier", fallback: "Not set" },
+        { k: "available_stock", l: "Stock", num: true },
+        { k: "dynamic_reorder_point", l: "Reorder point", num: true, dec: 0 },
+        { k: "recommended_order_quantity", l: "Order qty", num: true, dec: 0 },
+        { k: "lead_time_days", l: "Lead time", num: true, suffix: " days", dec: 0 },
+        { k: "estimated_cost", l: "Est. cost", money: true }
+      ]
+    },
+    shortage_check: {
+      title: "Shortage check",
+      rows: "products",
+      cols: [
+        { k: "product_name", l: "Product" },
+        { k: "sku", l: "SKU", code: true },
+        { k: "current_stock", l: "Stock", num: true, dec: 0 },
+        { k: "days_of_cover", l: "Days of cover", num: true, dec: 1, fallback: "No demand" },
+        { k: "lead_time_days", l: "Lead time", num: true, suffix: " days", dec: 0 },
+        { k: "supplier_name", l: "Supplier", fallback: "Not set" },
+        { l: "Action", f: shortageAction, pill: true }
+      ]
+    },
+    stock_status: {
+      title: "Stock status",
+      kv: [
+        { k: "product_name", l: "Product" },
+        { k: "sku", l: "SKU" },
+        { k: "current_stock", l: "Current stock", num: true, dec: 0 },
+        { k: "reorder_level", l: "Reorder level", num: true, dec: 0 },
+        { k: "days_of_cover", l: "Days of cover", num: true, dec: 1, fallback: "No demand" },
+        { k: "lead_time_days", l: "Supplier lead time", num: true, suffix: " days", dec: 0 },
+        { k: "supplier_name", l: "Supplier", fallback: "Not set" },
+        { l: "Action", f: stockAction, pill: true }
+      ]
+    },
+    supplier_performance: {
+      title: "Supplier performance",
+      rows: "suppliers",
+      cols: [
+        { k: "supplier_name", l: "Supplier" },
+        { k: "on_time_rate", l: "On-time", pct: true, fallback: "No history" },
+        { k: "fulfillment_rate", l: "Fulfilment", pct: true, fallback: "No history" },
+        { k: "average_delay_days", l: "Avg delay", num: true, suffix: " days", fallback: "No history" },
+        { k: "label", l: "Rating" }
+      ]
+    },
+    delayed_shipments: {
+      title: "Delayed shipments",
+      rows: "shipments",
+      cols: [
+        { k: "reference", l: "Shipment" },
+        { k: "product_sku", l: "SKU", code: true },
+        { k: "delay_days", l: "Delay", num: true, suffix: " days", dec: 0 },
+        { k: "estimated_shortage_units", l: "Shortage", num: true, dec: 0, suffix: " units" },
+        { k: "causes_stockout_risk", l: "Stockout risk", pill: true },
+        { k: "recommended_action", l: "Action" }
+      ]
+    },
+    excess_inventory: {
+      title: "Excess inventory",
+      rows: "products",
+      cols: [
+        { k: "product_name", l: "Product" },
+        { k: "sku", l: "SKU", code: true },
+        { k: "current_stock", l: "Stock", num: true, dec: 0 },
+        { k: "days_of_inventory_remaining", l: "Days of cover", num: true, dec: 0 }
+      ]
+    },
+    high_risk_summary: {
+      title: "Stockout risk",
+      rows: "products",
+      cols: [
+        { k: "product_name", l: "Product" },
+        { k: "sku", l: "SKU", code: true },
+        { k: "risk_level", l: "Risk", pill: true },
+        { k: "current_stock", l: "Stock", num: true, dec: 0 },
+        { k: "reorder_level", l: "Reorder level", num: true, dec: 0 },
+        { k: "days_of_inventory_remaining", l: "Days of cover", num: true, dec: 1, fallback: "No demand" },
+        { k: "supplier_lead_time_days", l: "Lead time", num: true, suffix: " days", dec: 0 }
+      ]
+    }
+  };
+
+  function renderGeneric(data) {
+    var skip = { explanation: true, type: true, calculation_source: true };
+    var scalars = [];
+    var lists = "";
+    Object.keys(data).forEach(function (k) {
+      if (skip[k]) return;
+      var v = data[k];
+      if (v === null || typeof v !== "object") {
+        scalars.push({ k: k, l: prettify(k) });
+        return;
+      }
+      if (Array.isArray(v) && v.length && typeof v[0] === "string") {
+        lists += '<div class="sc-list-title">' + esc(prettify(k)) + '</div><ul class="sc-ul">' +
+          v.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>";
+        return;
+      }
+      if (Array.isArray(v) && v.length && typeof v[0] === "object" && v[0] !== null) {
+        var cols = Object.keys(v[0]).filter(function (c) {
+          return !/(^|_)id$/.test(c) && c !== "calculation_source" && typeof v[0][c] !== "object";
+        }).map(function (c) {
+          return { k: c, l: prettify(c), num: isNum(v[0][c]) };
+        });
+        if (cols.length) lists += '<div class="sc-list-title">' + esc(prettify(k)) + "</div>" + dataTable(cols, v);
+      }
+    });
+    return headBlock(prettify(data.type || "Answer"), data.explanation) +
+      (scalars.length ? kvBlock(scalars, data) : "") + lists +
+      footBlock(data) + detailsBlock(data);
+  }
+
+  function renderStructured(data) {
+    var view = VIEWS[data.type];
+    if (!view) return renderGeneric(data);
+    var html = headBlock(view.title, data.explanation);
+    if (view.kv) {
+      html += kvBlock(view.kv, data);
+    } else {
+      var rows = Array.isArray(data[view.rows]) ? data[view.rows] : [];
+      html += rows.length
+        ? dataTable(view.cols, rows)
+        : '<div class="sc-result-note">Nothing to show right now.</div>';
+    }
+    return html + footBlock(data) + detailsBlock(data);
+  }
+
+  function renderBody(m) {
+    if (m.role === "assistant") {
+      if (!m.data || typeof m.data !== "object") return '<div class="sc-text">' + esc(m.data) + "</div>";
+      return renderStructured(m.data);
+    }
+    return '<div class="sc-text">' + esc(m.text) + "</div>";
+  }
+
+  /* ---------- Chat list and messages ---------- */
+
+  function renderList() {
+    var q = searchEl.value.trim().toLowerCase();
+    var html = "";
+    state.chats.forEach(function (c) {
+      var pv = preview(c);
+      if (q && c.title.toLowerCase().indexOf(q) === -1 && pv.toLowerCase().indexOf(q) === -1) return;
+      var last = c.messages[c.messages.length - 1];
+      var time = last ? fmtTime(last.ts) : "";
+      html += '<li><button type="button" class="sc-item' + (c.id === state.activeId ? " active" : "") + '" data-id="' + esc(c.id) + '">' +
+        '<span class="sc-avatar"><i class="bi bi-robot"></i></span>' +
+        '<span class="sc-item-body">' +
+          '<span class="sc-item-row"><span class="sc-item-name">' + esc(c.title) + '</span>' +
+            '<span class="sc-item-time' + (c.unread ? " unread" : "") + '">' + esc(time) + "</span></span>" +
+          '<span class="sc-item-row"><span class="sc-item-preview">' + esc(pv) + "</span>" +
+            (c.unread ? '<span class="sc-badge">' + c.unread + "</span>" : "") + "</span>" +
+        "</span></button></li>";
+    });
+    listEl.innerHTML = html || '<li class="sc-empty">No chats match your search.</li>';
+  }
+
+  function scrollToLatest() {
+    msgEl.scrollTop = msgEl.scrollHeight;
+  }
+
+  function renderMessages() {
+    var c = active();
+    var html = "";
+
+    if (locked) {
+      html += '<div class="sc-notice">Please <a href="' + esc(loginUrl) + '">sign in</a> to ask questions.</div>';
+    } else if (!hasGemini) {
+      html += '<div class="sc-notice">GEMINI_API_KEY and GEMINI_MODEL are not set in .env, so answers will not work yet.</div>';
+    }
+
+    if (!c.messages.length) {
+      html += '<div class="sc-welcome">' +
+        '<div class="sc-welcome-avatar"><i class="bi bi-robot"></i></div>' +
+        '<div class="sc-welcome-title">SupplySage AI Assistant</div>' +
+        '<div class="sc-welcome-text">Ask about stock levels, when items run out, suppliers, risks, procurement or shipments. Answers come from your live workspace data.</div>';
+      if (suggestions.length) {
+        html += '<div class="sc-starters">' + suggestions.map(function (q) {
+          return '<button type="button" class="sc-chip" data-query="' + esc(q) + '">' + esc(q) + "</button>";
+        }).join("") + "</div>";
+      }
+      html += "</div>";
+    }
+
+    var prevDay = "";
+    c.messages.forEach(function (m, i) {
+      var day = new Date(m.ts).toDateString();
+      if (day !== prevDay) {
+        html += '<div class="sc-date">' + esc(dayLabel(m.ts)) + "</div>";
+        prevDay = day;
+      }
+      var mine = m.role === "user";
+      var wide = m.role === "assistant" ? ' style="max-width:92%"' : "";
+      var ticks = "";
+      if (mine) ticks = m.status === "pending" ? '<i class="bi bi-check tick"></i>' : '<i class="bi bi-check-all tick"></i>';
+      var copy = m.role === "assistant"
+        ? '<button type="button" class="sc-copy" data-index="' + i + '" title="Copy"><i class="bi bi-copy"></i></button>'
         : "";
-      const link = data.product_id ? `<a href="/inventory/${encodeURIComponent(data.product_id)}/" class="small fw-medium">View product &rarr;</a>` : "";
-      return `
-        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-          <span class="fw-semibold small">Risk Assessment &middot; ${escapeHtml(data.product)}</span>
-          <span class="status-badge ${badgeClass}">${escapeHtml(level)} Risk</span>
-        </div>
-        <div class="small mb-2">${escapeHtml(data.explanation)}</div>
-        ${actions ? `<div class="small fw-semibold mb-1">Suggested Actions</div><ul class="small text-secondary mb-2 ps-3">${actions}</ul>` : ""}
-        ${link}
-        ${renderSourceTag(data)}
-      `;
+      html += '<div class="sc-row ' + (mine ? "out" : "in") + '"><div class="sc-bubble' + (m.role === "error" ? " err" : "") + '"' + wide + ">" +
+        renderBody(m) +
+        '<span class="sc-meta">' + copy + "<span>" + esc(fmtTime(m.ts)) + "</span>" + ticks + "</span>" +
+        "</div></div>";
+    });
+
+    if (busy) {
+      html += '<div class="sc-row in"><div class="sc-bubble sc-typing"><span></span><span></span><span></span></div></div>';
     }
 
-    if (data.type === "high_risk_summary") {
-      const rows = (data.products || []).map(p => `
-        <tr>
-          <td><a href="/inventory/${encodeURIComponent(p.product_id)}/" class="fw-medium">${escapeHtml(p.product_name)}</a> <span class="text-muted">(${escapeHtml(p.sku)})</span></td>
-          <td class="text-end tabular-nums">${escapeHtml(p.current_stock)}</td>
-          <td class="text-end tabular-nums">${p.days_of_inventory_remaining != null ? escapeHtml(p.days_of_inventory_remaining) + "d" : "&mdash;"}</td>
-          <td><span class="status-badge ${p.risk_level === 'High' ? 'status-danger' : 'status-warning'}">${escapeHtml(p.risk_level)}</span></td>
-        </tr>
-      `).join("");
-      return `
-        <div class="fw-semibold small mb-1">Highest-Risk Products</div>
-        <div class="small text-secondary mb-2">${escapeHtml(data.explanation)}</div>
-        ${rows ? `<div class="table-responsive"><table class="table table-sm mb-0 small"><thead><tr><th>Product</th><th class="text-end">Stock</th><th class="text-end">Cover</th><th>Risk</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}
-        ${renderSourceTag(data)}
-      `;
-    }
-
-    if (data.type === "simulation") {
-      const mc = data.monte_carlo_summary || {};
-      const link = data.product_id ? `<a href="/simulation/?product=${encodeURIComponent(data.product_id)}" class="small fw-medium">Open in Simulator &rarr;</a>` : "";
-      return `
-        <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
-          <span class="fw-semibold small">Simulation Result &middot; ${escapeHtml(data.product)}</span>
-          ${mc.stockout_probability != null ? `<span class="status-badge ${mc.stockout_probability >= 0.4 ? 'status-danger' : 'status-warning'}">${Math.round(mc.stockout_probability * 100)}% Stockout Prob.</span>` : ""}
-        </div>
-        <div class="small mb-2">${escapeHtml(data.explanation || "Simulation executed using SupplySage backend engines.")}</div>
-        ${mc.average_unmet_demand != null ? `<div class="small text-secondary mb-2"><strong>Service Level:</strong> ${Math.round((mc.service_level || 0) * 100)}% &middot; <strong>Avg Unmet:</strong> ${escapeHtml(mc.average_unmet_demand)} units &middot; <strong>Est. Exposure:</strong> ${formatMoney(mc.average_unmet_demand_cost)}</div>` : ""}
-        ${link}
-        ${renderSourceTag(data)}
-      `;
-    }
-
-    if (data.type === "strategy_comparison") {
-      const t = data.traditional || {};
-      const s = data.supplysage || {};
-      return `
-        <div class="fw-semibold small mb-1">Strategy Comparison &middot; ${escapeHtml(data.product)}</div>
-        <div class="small mb-2">${escapeHtml(data.explanation)}</div>
-        <div class="table-responsive">
-          <table class="table table-sm mb-2 small">
-            <thead><tr><th>Strategy</th><th class="text-end">Stockout</th><th class="text-end">Service</th><th class="text-end">Avg Unmet</th><th class="text-end">Exposure</th></tr></thead>
-            <tbody>
-              <tr><td>Traditional</td><td class="text-end tabular-nums">${Math.round((t.stockout_probability || 0) * 100)}%</td><td class="text-end tabular-nums">${Math.round((t.service_level || 0) * 100)}%</td><td class="text-end tabular-nums">${escapeHtml(t.average_unmet_demand)}</td><td class="text-end tabular-nums">${formatMoney((t.financial_exposure || {}).total_exposure_cost)}</td></tr>
-              <tr><td><strong>SupplySage</strong></td><td class="text-end tabular-nums">${Math.round((s.stockout_probability || 0) * 100)}%</td><td class="text-end tabular-nums">${Math.round((s.service_level || 0) * 100)}%</td><td class="text-end tabular-nums">${escapeHtml(s.average_unmet_demand)}</td><td class="text-end tabular-nums">${formatMoney((s.financial_exposure || {}).total_exposure_cost)}</td></tr>
-            </tbody>
-          </table>
-        </div>
-        ${renderSourceTag(data)}
-      `;
-    }
-
-    if (data.type === "financial_exposure") {
-      return `
-        <div class="fw-semibold small mb-1">Financial Exposure &middot; ${escapeHtml(data.scope)}</div>
-        <div class="small mb-2">${escapeHtml(data.explanation)}</div>
-        <div class="small text-secondary">
-          <strong>Acquisition Value:</strong> ${formatMoney(data.total_inventory_value)} &middot;
-          <strong>At Risk:</strong> ${formatMoney(data.inventory_value_at_risk)} &middot;
-          <strong>Excess:</strong> ${formatMoney(data.excess_inventory_value)} &middot;
-          <strong>Est. 30d Holding:</strong> ${formatMoney(data.estimated_holding_cost_per_30d)}
-        </div>
-        ${renderSourceTag(data)}
-      `;
-    }
-
-    return `<pre class="small mb-0" style="white-space: pre-wrap;">${escapeHtml(JSON.stringify(data, null, 2))}</pre>`;
+    msgEl.innerHTML = html;
+    scrollToLatest();
+    requestAnimationFrame(scrollToLatest);
   }
 
-  document.querySelectorAll(".suggestion-chip").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      if (input.disabled) return;
-      input.value = btn.getAttribute("data-query") || "";
+  function render() {
+    renderList();
+    renderMessages();
+    statusEl.textContent = locked ? "Sign in to chat" : (hasGemini ? "Online" : "API key required");
+    input.disabled = locked;
+    sendBtn.disabled = locked || busy;
+  }
+
+  function autosize() {
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 120) + "px";
+  }
+
+  function setActive(id) {
+    state.activeId = id;
+    active().unread = 0;
+    save();
+    render();
+    wrap.classList.remove("sc-list-open");
+  }
+
+  function startNewChat() {
+    menuPop.classList.remove("open");
+    wrap.classList.remove("sc-list-open");
+    var current = active();
+    // Already on an empty conversation: reuse it instead of adding another "New chat".
+    if (!current.messages.length) {
+      input.focus();
+      return;
+    }
+    var c = newChat();
+    state.chats.unshift(c);
+    state.activeId = c.id;
+    save();
+    render();
+    input.focus();
+  }
+
+  function send(question) {
+    if (busy || locked || !question) return;
+
+    var c = active();
+    var userMsg = { role: "user", text: question, ts: Date.now(), status: "pending" };
+    c.messages.push(userMsg);
+    if (c.title === "New chat") {
+      c.title = question.length > 32 ? question.slice(0, 32) + "..." : question;
+    }
+    save();
+
+    input.value = "";
+    autosize();
+    busy = true;
+    render();
+
+    var csrf = form.querySelector("input[name='csrfmiddlewaretoken']");
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 30000) : null;
+    var reply = null;
+
+    fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": csrf ? csrf.value : "" },
+      body: JSON.stringify({ question: question }),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (payload) {
+        if (response.ok) {
+          reply = { role: "assistant", data: payload, ts: Date.now() };
+        } else {
+          reply = { role: "error", text: payload.error || "Unexpected error.", ts: Date.now() };
+        }
+      });
+    }, function (err) {
+      var text = err && err.name === "AbortError"
+        ? "The request took too long. Please try again."
+        : "Could not reach the AI Copilot endpoint.";
+      reply = { role: "error", text: text, ts: Date.now() };
+    }).then(function () {
+      if (timer) clearTimeout(timer);
+      userMsg.status = "done";
+      c.messages.push(reply);
+      if (state.activeId !== c.id) c.unread = (c.unread || 0) + 1;
+      busy = false;
+      save();
+      render();
       input.focus();
     });
+  }
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    send(input.value.trim());
   });
 
-  form.addEventListener("submit", async function (event) {
-    event.preventDefault();
-    const question = input.value.trim();
-    if (!question) return;
-
-    appendMessage("user", escapeHtml(question));
-    input.value = "";
-    input.disabled = true;
-    sendBtn.disabled = true;
-
-    const loadingNode = appendMessage(
-      "assistant",
-      '<span class="spinner-border spinner-border-sm me-2 text-primary" role="status"></span><span class="small text-muted">Analyzing query with backend services...</span>'
-    );
-
-    const csrfInput = form.querySelector("input[name='csrfmiddlewaretoken']");
-    try {
-      const response = await fetch(form.getAttribute("data-endpoint"), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": csrfInput ? csrfInput.value : "",
-        },
-        body: JSON.stringify({ question: question }),
-      });
-
-      const payload = await response.json();
-      loadingNode.remove();
-
-      if (!response.ok) {
-        appendMessage("error", "<strong>Unable to process request:</strong> " + escapeHtml(payload.error || "Unexpected error."));
-      } else {
-        appendMessage("assistant", renderStructuredResult(payload));
-      }
-    } catch (err) {
-      loadingNode.remove();
-      appendMessage("error", "<strong>Network error:</strong> Could not reach the AI Copilot endpoint.");
-    } finally {
-      input.disabled = false;
-      sendBtn.disabled = false;
-      input.focus();
+  input.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      if (form.requestSubmit) form.requestSubmit();
+      else form.dispatchEvent(new Event("submit", { cancelable: true }));
     }
   });
+
+  input.addEventListener("input", autosize);
+
+  msgEl.addEventListener("click", function (event) {
+    var chip = event.target.closest(".sc-chip");
+    if (chip) {
+      input.value = chip.getAttribute("data-query") || "";
+      autosize();
+      input.focus();
+      return;
+    }
+    var copyBtn = event.target.closest(".sc-copy");
+    if (copyBtn && navigator.clipboard) {
+      var msg = active().messages[Number(copyBtn.getAttribute("data-index"))];
+      if (!msg) return;
+      var text = msg.data && msg.data.explanation ? msg.data.explanation : JSON.stringify(msg.data, null, 2);
+      navigator.clipboard.writeText(text).then(function () {
+        copyBtn.innerHTML = '<i class="bi bi-check2"></i>';
+        setTimeout(function () { copyBtn.innerHTML = '<i class="bi bi-copy"></i>'; }, 1500);
+      });
+    }
+  });
+
+  listEl.addEventListener("click", function (event) {
+    var item = event.target.closest(".sc-item");
+    if (item) setActive(item.getAttribute("data-id"));
+  });
+
+  searchEl.addEventListener("input", renderList);
+
+  searchBtn.addEventListener("click", function () {
+    wrap.classList.add("sc-list-open");
+    searchEl.focus();
+  });
+
+  backBtn.addEventListener("click", function () {
+    wrap.classList.add("sc-list-open");
+  });
+
+  document.getElementById("scNewBtn").addEventListener("click", startNewChat);
+  document.getElementById("scNewChat").addEventListener("click", startNewChat);
+
+  document.getElementById("scClearChat").addEventListener("click", function () {
+    var c = active();
+    menuPop.classList.remove("open");
+    if (!c.messages.length) return;
+    if (!window.confirm("Clear this chat?")) return;
+    c.messages = [];
+    c.title = "New chat";
+    save();
+    render();
+  });
+
+  menuBtn.addEventListener("click", function (event) {
+    event.stopPropagation();
+    emojiPop.classList.remove("open");
+    menuPop.classList.toggle("open");
+  });
+
+  emojiBtn.addEventListener("click", function (event) {
+    event.stopPropagation();
+    menuPop.classList.remove("open");
+    emojiPop.classList.toggle("open");
+  });
+
+  var EMOJIS = ["😀", "😂", "😊", "👍", "🙏", "✅", "⚠️", "❓", "📦", "🚚", "📈", "🔥"];
+  emojiPop.innerHTML = EMOJIS.map(function (e) {
+    return '<button type="button" class="sc-emoji" data-emoji="' + e + '">' + e + "</button>";
+  }).join("");
+  emojiPop.addEventListener("click", function (event) {
+    var btn = event.target.closest(".sc-emoji");
+    if (!btn) return;
+    input.value += btn.getAttribute("data-emoji");
+    autosize();
+    emojiPop.classList.remove("open");
+    input.focus();
+  });
+
+  // Voice input uses the browser's speech recognition. The button stays hidden where it is not supported.
+  var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (Recognition && !locked) {
+    var rec = new Recognition();
+    rec.lang = "en-IN";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    var listening = false;
+    rec.onresult = function (event) {
+      var text = event.results[0][0].transcript;
+      input.value = (input.value ? input.value + " " : "") + text;
+      autosize();
+    };
+    rec.onend = function () {
+      listening = false;
+      micBtn.classList.remove("listening");
+    };
+    rec.onerror = function () {
+      listening = false;
+      micBtn.classList.remove("listening");
+    };
+    micBtn.style.display = "";
+    micBtn.addEventListener("click", function () {
+      if (listening) {
+        rec.stop();
+        return;
+      }
+      try {
+        rec.start();
+        listening = true;
+        micBtn.classList.add("listening");
+        input.focus();
+      } catch (e) { /* already started */ }
+    });
+  }
+
+  document.addEventListener("click", function (event) {
+    if (!event.target.closest(".sc-menu")) menuPop.classList.remove("open");
+    if (!event.target.closest(".sc-emoji-pop") && !event.target.closest("#scEmojiBtn")) emojiPop.classList.remove("open");
+  });
+
+  prune();
+  render();
+  autosize();
 })();
 </script>
 {% endblock %}
