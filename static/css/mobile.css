@@ -1,0 +1,586 @@
+/* SupplySage AI — phone and tablet layout (loads last, after theme-crazy.css).
+   Everything sits inside max-width queries, so the desktop view does not change.
+     991px and below: top bar, account menu, page actions, side menu
+     767px and below: filters, forms, chat, and card tables
+                      (cards are used in Procurement and Logistics only) */
+
+.filter-toggle,
+.action-label {
+  display: none;
+}
+
+.btn-navy,
+.btn-navy:hover {
+  color: #ffffff;
+}
+
+/* On desktop these wrappers only group markup */
+.topbar-row,
+.topbar-page-actions {
+  display: contents;
+}
+
+/* ================= Tablets and phones ================= */
+@media (max-width: 991.98px) {
+  /* The header box is dropped so the title row can stick on its own
+     while the page's action buttons scroll away with the content. */
+  .app-topbar {
+    display: contents;
+  }
+
+  .topbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    min-height: 56px;
+    padding: 6px 14px;
+    padding-top: calc(6px + env(safe-area-inset-top));
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--ss-border);
+  }
+
+  .topbar-lead {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .topbar-lead > div {
+    min-width: 0;
+  }
+
+  .topbar-row h1 {
+    font-size: 17px;
+    line-height: 1.25;
+    max-width: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--ss-text);
+  }
+
+  .app-main .topbar-row .topbar-icon-btn {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--ss-text);
+    font-size: 22px;
+  }
+
+  .app-main .topbar-row .topbar-icon-btn:active,
+  .app-main .topbar-row .topbar-icon-btn.show {
+    background: var(--ss-primary-soft);
+    color: var(--ss-primary);
+  }
+
+  .topbar-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--ss-primary);
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+
+  .account-menu {
+    width: min(280px, calc(100vw - 28px));
+    padding: 6px;
+    border: 1px solid var(--ss-border);
+    border-radius: 14px;
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+  }
+
+  .account-menu-head {
+    padding: 10px 12px;
+    font-size: 15px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  .account-menu .dropdown-item {
+    min-height: 46px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-radius: 9px;
+    font-size: 15px;
+  }
+
+  .account-menu .dropdown-item i {
+    font-size: 17px;
+  }
+
+  /* Page buttons (Add Product, Import...) get their own row under the title */
+  .topbar-actions > :not(.topbar-page-actions) {
+    display: none !important;
+  }
+
+  .topbar-actions {
+    display: block !important;
+  }
+
+  .topbar-page-actions {
+    display: flex;
+    gap: 8px;
+    padding: 0 14px;
+  }
+
+  .topbar-page-actions > * {
+    flex: 1 1 0;
+    min-width: 0;
+    margin-top: 12px !important;
+  }
+
+  .topbar-page-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Side menu: same dark gradient as the desktop sidebar */
+  #mobileSidebar {
+    width: min(300px, 84vw) !important;
+    background: linear-gradient(180deg, #0b1f3a 0%, #1e1b4b 60%, #3b0764 100%) !important;
+  }
+
+  #mobileSidebar .offcanvas-header {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 2;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+
+  #mobileSidebar .offcanvas-header .btn-close {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+  }
+
+  #mobileSidebar #mobileSidebarLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  #mobileSidebar .sidebar-brand {
+    padding-right: 54px;
+  }
+
+  #mobileSidebar .sidebar-nav {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+  }
+
+  #mobileSidebar .sidebar-section-label {
+    font-size: 11px;
+    color: #a5b4cb;
+  }
+
+  #mobileSidebar .sidebar-nav .nav-link {
+    min-height: 46px;
+    padding: 10px 12px;
+    font-size: 15px;
+    gap: 14px;
+    border-radius: 10px;
+  }
+
+  #mobileSidebar .sidebar-nav .nav-link i {
+    font-size: 18px;
+  }
+
+  #mobileSidebar .sidebar-nav .nav-link.active i {
+    color: #ffffff;
+  }
+
+  #mobileSidebar .sidebar-footer {
+    margin-top: auto;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+}
+
+/* ================= Phones ================= */
+@media (max-width: 767.98px) {
+  body {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .app-content {
+    padding: 12px;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .topbar-page-actions {
+    padding: 0 12px;
+  }
+
+  /* ---------- Buttons and fields: easy to tap ---------- */
+  /* Normal tables keep their original small buttons and text */
+  .app-main .btn:where(:not(.table:not(.table-cards) *)) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    font-size: 14px;
+    border-radius: 10px;
+  }
+
+  .app-main .btn-group > .btn:not(:first-child) {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+
+  .app-main .btn-group > .btn:not(:last-child) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .app-main .btn-sm:where(:not(.table:not(.table-cards) *)) {
+    min-height: 42px;
+    padding-left: 13px !important;
+    padding-right: 13px !important;
+  }
+
+  .btn:hover {
+    transform: none;
+  }
+
+  /* 16px stops iPhones from zooming the page when a field is tapped */
+  .app-main .form-control,
+  .app-main .form-select {
+    min-height: 46px;
+    font-size: 16px;
+  }
+
+  .form-label {
+    font-size: 13.5px;
+  }
+
+  /* ---------- Panels and number cards ---------- */
+  .panel {
+    border-radius: 14px;
+  }
+
+  .panel-header {
+    padding: 13px 14px;
+  }
+
+  .panel-header > :first-child {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .panel-header > div:first-child:not(:last-child):not(.summary-strip) {
+    flex: 1 1 58%;
+  }
+
+  .panel-title {
+    font-size: 15px;
+  }
+
+  .panel-subtitle {
+    font-size: 12.5px;
+  }
+
+  .panel-body {
+    padding: 14px;
+  }
+
+  .panel-header > .btn-group {
+    width: 100%;
+  }
+
+  .kpi-card {
+    padding: 12px;
+    animation: none;
+  }
+
+  .kpi-value {
+    font-size: 21px;
+  }
+
+  .kpi-label {
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    color: #4f46e5;
+  }
+
+  .kpi-meta,
+  .cell-secondary:where(:not(.table:not(.table-cards) *)) {
+    font-size: 12.5px;
+  }
+
+  .summary-strip {
+    gap: 6px 16px;
+    font-size: 13.5px;
+  }
+
+  .spec-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .spec-value {
+    overflow-wrap: anywhere;
+  }
+
+  .rec-group summary {
+    padding: 13px 12px;
+  }
+
+  .modebar-container {
+    display: none !important;
+  }
+
+  /* ---------- Filters: search stays visible, the rest opens on tap ---------- */
+  .filter-bar {
+    padding: 12px;
+    border-radius: 14px;
+  }
+
+  .filters-ready:not(.filters-open) > .col-6 {
+    display: none;
+  }
+
+  .app-main .filter-toggle {
+    display: inline-flex;
+    flex: 1 1 0;
+    gap: 6px;
+  }
+
+  /* ---------- Card tables (Procurement and Logistics only) ---------- */
+  .table-cards,
+  .table-cards > tbody {
+    display: block;
+    font-size: 14px;
+  }
+
+  .table-cards > thead {
+    display: none;
+  }
+
+  .table-cards > tbody > tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    padding: 15px 14px;
+    border-bottom: 1px solid var(--ss-border);
+  }
+
+  .table-cards > tbody > tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table-cards > tbody > tr > td {
+    display: block;
+    min-width: 0 !important;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    text-align: left !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+  }
+
+  .table-cards > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ss-text-muted);
+  }
+
+  .table-cards > tbody > tr > td.card-title-cell {
+    grid-column: 1 / -1;
+    order: -1;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .table-cards .card-title-cell > div:not(.cell-primary),
+  .table-cards .card-title-cell > .cell-secondary {
+    font-weight: 400;
+  }
+
+  .table-cards .has-status > .card-title-cell {
+    padding-right: 146px;
+  }
+
+  /* Long text under a title may use the full card width */
+  .table-cards .has-status > .card-title-cell:has(> div.cell-primary:first-child) {
+    padding-right: 0;
+  }
+
+  .table-cards .has-status > .card-title-cell > div.cell-primary:first-child {
+    margin-right: 90px;
+    margin-bottom: 4px;
+  }
+
+  .table-cards .card-title-cell .cell-primary,
+  .table-cards .card-title-cell a {
+    font-size: 16px;
+  }
+
+  .table-cards > tbody > tr > td.card-title-cell::before,
+  .table-cards > tbody > tr > td.card-status-cell::before,
+  .table-cards > tbody > tr > td.card-actions-cell::before {
+    display: none;
+  }
+
+  .table-cards > tbody > tr > .card-status-cell {
+    position: absolute;
+    top: 15px;
+    right: 14px;
+    max-width: 142px;
+    text-align: right !important;
+  }
+
+  .card-status-cell .status-badge {
+    white-space: normal;
+    text-align: center;
+    border-radius: 12px;
+  }
+
+  .table-cards > tbody > tr > .card-wide-cell {
+    grid-column: 1 / -1;
+  }
+
+  .table-cards > tbody > tr > .card-hidden-cell {
+    display: none;
+  }
+
+  .table-cards > tbody > tr > .card-actions-cell {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 8px;
+  }
+
+  .card-actions-cell > * {
+    flex: 1 1 0;
+  }
+
+  .card-actions-cell > .status-badge {
+    justify-content: center;
+    align-self: center;
+  }
+
+  .card-actions-cell form .btn {
+    width: 100%;
+  }
+
+  .card-actions-cell .action-label {
+    display: inline;
+    margin-left: 6px;
+  }
+
+  .ss-pagination {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .ss-pagination .page-link {
+    min-width: 42px;
+    min-height: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ---------- AI Copilot: the chat fills the screen ---------- */
+  .chat-shell {
+    height: calc(100vh - 92px);
+    height: calc(100dvh - 92px - env(safe-area-inset-bottom));
+    min-height: 340px;
+    max-height: none;
+    overflow: hidden;
+  }
+
+  .chat-messages {
+    padding: 12px;
+    overscroll-behavior: contain;
+  }
+
+  .chat-msg {
+    max-width: 92%;
+    font-size: 15px;
+    border-radius: 16px;
+    overflow-wrap: anywhere;
+  }
+
+  .chat-msg .small {
+    font-size: 14px;
+  }
+
+  .chat-msg .table {
+    overflow-wrap: normal;
+    font-size: 13px;
+  }
+
+  .chat-msg .table th,
+  .chat-msg .table td {
+    padding: 8px 6px;
+  }
+
+  .chat-msg:has(.table) {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .chat-msg-user {
+    border-bottom-right-radius: 4px;
+  }
+
+  .chat-msg-assistant {
+    border-bottom-left-radius: 4px;
+  }
+
+  .chat-composer {
+    padding: 10px;
+  }
+
+  .chat-composer .btn {
+    min-height: 46px;
+  }
+
+  .suggestion-chip {
+    min-height: 46px;
+    padding: 10px 12px;
+    font-size: 14px;
+    border-radius: 12px;
+  }
+
+  .auth-card {
+    margin: 12px auto;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .kpi-value {
+    font-size: 18px;
+  }
+}
