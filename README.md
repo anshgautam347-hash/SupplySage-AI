@@ -334,7 +334,6 @@ Combines stock levels, forecasted demand, reorder thresholds, supplier lead time
 
 ## Future Development Roadmap
 
-- Gemini API-powered natural-language supply chain copilot and scenario parser
 - Advanced time-series models (e.g., gradient boosting, SARIMAX)
 - Cost-aware multi-echelon procurement optimization
 - PostgreSQL production database configuration and JWT API auth

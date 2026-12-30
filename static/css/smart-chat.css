@@ -1,4 +1,4 @@
-/* Smart Chat: WhatsApp Desktop layout for the AI Copilot page. Every class uses the sc- prefix so it does not clash with app.css. */
+/* Smart Chat: chat layout for the AI Copilot page. Every class uses the sc- prefix so it does not clash with app.css. */
 
 .sc-wrap {
   display: flex;

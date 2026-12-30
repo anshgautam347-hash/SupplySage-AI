@@ -1,12 +1,4 @@
-"""
-Alert generation with cooldown deduplication and official Meta WhatsApp Business
-Platform Cloud API client (falls back to TEST_MODE when credentials are unset).
-"""
-import json
-import logging
-import os
-import urllib.error
-import urllib.request
+"""Alert generation. The same alert is not repeated within a cooldown period."""
 from datetime import timedelta
 from typing import Any, Dict, Optional
 
@@ -14,9 +6,8 @@ from django.utils import timezone
 
 from risk_management.services import assess_all_products
 
-from .models import Alert, NotificationPreference, WhatsAppMessageLog
+from .models import Alert
 
-logger = logging.getLogger(__name__)
 DEFAULT_COOLDOWN_HOURS = 24
 
 
@@ -132,117 +123,3 @@ def generate_inventory_risk_alerts(workspace=None) -> int:
             if alert:
                 created += 1
     return created
-
-
-def send_whatsapp_alert(alert: Alert, user) -> WhatsAppMessageLog:
-    """
-    Send an approved template message via the official Meta WhatsApp Cloud API.
-    If recipient lacks opt-in, logs SKIPPED.
-    If WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID is unset, logs TEST_MODE
-    (never claims a message was actually delivered).
-    """
-    pref = NotificationPreference.objects.filter(user=user).first()
-    if not pref or not pref.whatsapp_opt_in or not pref.whatsapp_phone.strip():
-        return WhatsAppMessageLog.objects.create(
-            alert=alert,
-            recipient_phone=(pref.whatsapp_phone if pref else ""),
-            template_name="supplysage_alert",
-            payload_summary=alert.title,
-            status=WhatsAppMessageLog.STATUS_SKIPPED,
-            error_message="Recipient has not opted in or phone number is blank.",
-        )
-
-    token = os.environ.get("WHATSAPP_ACCESS_TOKEN", "").strip()
-    phone_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
-    template_name = os.environ.get("WHATSAPP_TEMPLATE_NAME", "supplysage_alert").strip()
-
-    if not token or not phone_id:
-        return WhatsAppMessageLog.objects.create(
-            alert=alert,
-            recipient_phone=pref.whatsapp_phone,
-            template_name=template_name,
-            payload_summary=f"[{alert.severity}] {alert.title}: {alert.recommended_action}",
-            status=WhatsAppMessageLog.STATUS_TEST_MODE,
-            error_message="WHATSAPP_ACCESS_TOKEN / WHATSAPP_PHONE_NUMBER_ID not configured (test mode).",
-        )
-
-    # Meta wants digits only, for example 918983376954 (no +, spaces or dashes).
-    to_number = "".join(ch for ch in pref.whatsapp_phone if ch.isdigit())
-
-    template_payload = {
-        "name": template_name,
-        "language": {"code": "en_US"},
-    }
-    # Only templates that have variables (like {{1}}) need components.
-    # Set WHATSAPP_TEMPLATE_VARS=1 in .env for such templates. hello_world takes none.
-    if os.environ.get("WHATSAPP_TEMPLATE_VARS", "0").strip() == "1":
-        template_payload["components"] = [
-            {
-                "type": "body",
-                "parameters": [
-                    {"type": "text", "text": alert.severity},
-                    {"type": "text", "text": alert.title[:100]},
-                    {"type": "text", "text": alert.recommended_action[:150] or "Review in SupplySage AI"},
-                ],
-            }
-        ]
-
-    url = f"https://graph.facebook.com/v20.0/{phone_id}/messages"
-    body = json.dumps(
-        {
-            "messaging_product": "whatsapp",
-            "to": to_number,
-            "type": "template",
-            "template": template_payload,
-        }
-    ).encode("utf-8")
-
-    req = urllib.request.Request(
-        url,
-        data=body,
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return WhatsAppMessageLog.objects.create(
-                alert=alert,
-                recipient_phone=pref.whatsapp_phone,
-                template_name=template_name,
-                payload_summary=alert.title,
-                status=WhatsAppMessageLog.STATUS_SENT,
-                http_status=resp.status,
-            )
-    except urllib.error.HTTPError as exc:
-        # Read Meta's reason so the delivery log shows it, not just the status code.
-        try:
-            meta_detail = exc.read().decode("utf-8", errors="replace")
-        except Exception:
-            meta_detail = ""
-        logger.warning("WhatsApp Cloud API HTTP error %s: %s", exc.code, meta_detail)
-        return WhatsAppMessageLog.objects.create(
-            alert=alert,
-            recipient_phone=pref.whatsapp_phone,
-            template_name=template_name,
-            payload_summary=alert.title,
-            status=WhatsAppMessageLog.STATUS_FAILED,
-            http_status=exc.code,
-            error_message=f"HTTP {exc.code}: {meta_detail}"[:240],
-        )
-    except Exception as exc:
-        logger.warning("WhatsApp Cloud API request failed: %s", exc)
-        return WhatsAppMessageLog.objects.create(
-            alert=alert,
-            recipient_phone=pref.whatsapp_phone,
-            template_name=template_name,
-            payload_summary=alert.title,
-            status=WhatsAppMessageLog.STATUS_FAILED,
-            error_message=str(exc)[:240],
-        )
-
-from alerts.twilio_whatsapp import send_whatsapp_alert  # Twilio sender (replaces the old Meta one above)
-
-from alerts.twilio_whatsapp import send_whatsapp_alert  # Twilio sender (replaces the old Meta one above)

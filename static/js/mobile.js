@@ -19,7 +19,7 @@
     cell.querySelectorAll(".btn[title]").forEach(function (btn) {
       if (text(btn)) return;
       btn.setAttribute("aria-label", btn.title);
-      var word = (btn.title.match(/whatsapp|^view|^edit|^delete/i) || [])[0];
+      var word = (btn.title.match(/^view|^edit|^delete/i) || [])[0];
       if (!word) return;
       var label = document.createElement("span");
       label.className = "action-label";

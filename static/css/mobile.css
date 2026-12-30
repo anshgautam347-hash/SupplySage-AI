@@ -1,4 +1,4 @@
-/* SupplySage AI — phone and tablet layout (loads last, after theme-crazy.css).
+/* SupplySage AI — phone and tablet layout.
    Everything sits inside max-width queries, so the desktop view does not change.
      991px and below: top bar, account menu, page actions, side menu
      767px and below: filters, forms, chat, and card tables
