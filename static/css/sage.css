@@ -280,3 +280,85 @@
   .app-content .sc-row-clear { width: 44px; height: 44px; right: 6px; bottom: 2px; background: transparent; }
   .app-content .sc-reply { min-height: 44px; border-radius: 22px; }
 }
+
+/* ---------- The Copilot page fills the screen exactly ----------
+   No page scrolling: only the messages and the chat list scroll. The product
+   search is hidden here, and on laptops the page title takes its place. */
+.app-main:has(.sc-wrap) {
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.app-main:has(.sc-wrap) .header-search {
+  display: none;
+}
+
+.app-main:has(.sc-wrap) .app-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  padding: 14px;
+}
+
+.app-main:has(.sc-wrap) .app-content .sc-wrap {
+  flex: 1;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
+.app-content .sc-messages {
+  min-height: 0;
+}
+
+@media (min-width: 992px) {
+  .app-main:has(.sc-wrap) .page-head {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 31;
+    width: auto;
+    height: 64px;
+    padding: 0 0 0 20px;
+    pointer-events: none;
+  }
+
+  .app-main:has(.sc-wrap) .page-head h1 {
+    font-size: 19px;
+  }
+
+  .app-main:has(.sc-wrap) .page-head p {
+    margin-top: 1px;
+    font-size: 12.5px;
+  }
+}
+
+/* Narrow chat list */
+@media (min-width: 768px) {
+  .app-content .sc-side {
+    width: 232px;
+    min-width: 232px;
+    max-width: 232px;
+  }
+
+  .app-content .sc-side-head { padding: 12px 8px 4px 14px; }
+  .app-content .sc-side-title { font-size: 18px; }
+  .app-content .sc-search { gap: 8px; margin: 4px 10px 8px; padding: 7px 10px; font-size: 13px; }
+  .app-content .sc-search input { min-width: 0; font-size: 13px; }
+  .app-content .sc-item { gap: 9px; padding: 9px 10px; }
+  .app-content .sc-item .sc-avatar { width: 36px; height: 36px; }
+  .app-content .sc-item-name { font-size: 13.5px; }
+  .app-content .sc-item-preview { font-size: 12.5px; }
+  .app-content .sc-item-time { font-size: 11px; }
+  .app-content .sc-row-clear { width: 30px; height: 30px; right: 6px; bottom: 5px; font-size: 13.5px; }
+  .sg-stage { height: 200px; margin: 0 10px 10px; }
+}
+
+@media (max-width: 767.98px) {
+  .app-main:has(.sc-wrap) .page-head { padding-top: 12px; }
+  .app-main:has(.sc-wrap) .app-content { padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); }
+}

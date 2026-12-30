@@ -416,7 +416,7 @@ code {
   color: var(--ss-text);
 }
 
-.header-brand img {
+.header-brand .brand-logo {
   width: 34px;
   height: 34px;
   border-radius: 50%;
@@ -425,6 +425,7 @@ code {
 .header-search {
   position: relative;
   flex: 0 1 420px;
+  min-width: 130px;
   margin: 0;
 }
 
@@ -500,17 +501,6 @@ code {
 .header-account > button:focus-visible {
   outline: none;
   box-shadow: var(--focus);
-}
-
-.header-dot {
-  position: absolute;
-  top: 9px;
-  right: 10px;
-  width: 9px;
-  height: 9px;
-  border: 2px solid var(--ss-surface);
-  border-radius: 50%;
-  background: var(--risk);
 }
 
 /* Moon in the light theme, sun in the dark theme */
@@ -590,7 +580,19 @@ code {
   flex-shrink: 0;
 }
 
-.page-head-actions:not(:has(*)) {
+.page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.page-actions .btn {
+  white-space: nowrap;
+}
+
+.page-actions:not(:has(*)),
+.page-head-actions:not(:has(.btn)) {
   display: none;
 }
 
@@ -1404,7 +1406,6 @@ code {
    LAPTOP AND DESKTOP
    ===================================================================== */
 @media (min-width: 992px) {
-  .page-head .btn-sm,
   .app-header .btn-sm,
   .app-content .btn-sm:where(:not(.table *)) {
     min-height: 36px;
@@ -1697,10 +1698,33 @@ code {
     width: 100%;
   }
 
-  .page-head-actions > * {
+  .page-head-actions > .page-actions {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .page-head-actions > .page-actions > * {
     flex: 1 1 0;
     min-width: 0;
     margin: 0 !important;
+  }
+
+  .page-head-actions .btn {
+    white-space: normal;
+  }
+
+  /* Dashboard: Add Product is a round-cornered plus beside the account */
+  .page-actions .stays-in-header {
+    width: 44px;
+    min-height: 44px !important;
+    padding: 0 !important;
+    justify-content: center;
+    border-radius: 12px;
+    font-size: 18px;
+  }
+
+  .page-actions .stays-in-header span {
+    display: none;
   }
 
   .page-head-actions .btn {
@@ -1799,12 +1823,6 @@ code {
     border-color: transparent;
     background: transparent;
     font-size: 19px;
-  }
-
-  .header-dot {
-    top: 10px;
-    right: 10px;
-    border-color: var(--ss-bg);
   }
 
   .page-head p {
@@ -1962,13 +1980,13 @@ code {
   border: 1px solid color-mix(in srgb, var(--brand) 18%, var(--ss-border));
   border-radius: 20px;
   background:
-    url("../img/warehouse.svg") right 190px bottom -1px / auto 118px no-repeat,
+    var(--art-warehouse) right 28px bottom -1px / auto 118px no-repeat,
     linear-gradient(100deg, var(--ss-surface) 0%, color-mix(in srgb, var(--brand) 16%, var(--ss-surface)) 100%);
 }
 
 [data-bs-theme="dark"] .app-main:has(.kpi-head) .page-head {
   background:
-    url("../img/warehouse-dark.svg") right 190px bottom -1px / auto 118px no-repeat,
+    var(--art-warehouse) right 28px bottom -1px / auto 118px no-repeat,
     linear-gradient(100deg, var(--ss-surface) 0%, color-mix(in srgb, var(--brand) 16%, var(--ss-surface)) 100%);
 }
 
@@ -1997,7 +2015,7 @@ code {
 /* Recommendations: mint panel with Sage in the corner */
 .app-content:has(.kpi-head) > .row:has(.kpi-head) + .row + .row > div:nth-child(2) > .panel {
   background:
-    url("../img/sage.svg") right 18px bottom 8px / auto 104px no-repeat,
+    var(--art-sage) right 18px bottom 8px / auto 104px no-repeat,
     linear-gradient(160deg, var(--ss-surface) 0%, color-mix(in srgb, var(--brand) 17%, var(--ss-surface)) 100%) !important;
   border-color: color-mix(in srgb, var(--brand) 24%, var(--ss-border)) !important;
 }
@@ -2006,9 +2024,15 @@ code {
   padding-bottom: 122px;
 }
 
+@media (min-width: 992px) {
+  .app-content:has(.kpi-head) .panel-header {
+    flex-wrap: nowrap;
+  }
+}
+
 @media (min-width: 992px) and (max-width: 1279.98px) {
   .app-main:has(.kpi-head) .page-head {
-    background-position: right 150px bottom -1px, 0 0 !important;
+    background-position: right 20px bottom -1px, 0 0 !important;
     background-size: auto 100px, auto !important;
   }
 }
@@ -2025,12 +2049,6 @@ code {
 
   .app-content:has(.kpi-head) {
     padding-top: 14px;
-  }
-}
-
-@media (max-width: 767.98px) {
-  .app-main:has(.kpi-head) .page-head-actions {
-    display: none;
   }
 }
 

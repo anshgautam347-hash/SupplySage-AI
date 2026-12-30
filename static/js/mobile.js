@@ -20,7 +20,7 @@
     cell.querySelectorAll(".btn[title]").forEach(function (btn) {
       if (text(btn)) return;
       btn.setAttribute("aria-label", btn.title);
-      var word = (btn.title.match(/whatsapp|^view|^edit|^delete/i) || [])[0];
+      var word = (btn.title.match(/^view|^edit|^delete/i) || [])[0];
       if (!word) return;
       var label = document.createElement("span");
       label.className = "action-label";
@@ -341,6 +341,23 @@
     });
   }
 
+  // Page buttons sit in the header on laptops and under the title on phones.
+  // The dashboard's Add Product stays in the header on every screen.
+  function placePageActions() {
+    var box = document.getElementById("pageActions");
+    var under = document.getElementById("pageHeadActions");
+    var header = document.querySelector(".header-tools");
+    if (!box || !under || !header || box.querySelector(".stays-in-header")) return;
+    var small = window.matchMedia("(max-width: 991.98px)");
+    function place() {
+      if (small.matches) under.appendChild(box);
+      else header.insertBefore(box, header.querySelector(".header-account"));
+    }
+    place();
+    small.addEventListener("change", place);
+  }
+
+  placePageActions();
   initTables();
   initWideTables();
   initStockBars();

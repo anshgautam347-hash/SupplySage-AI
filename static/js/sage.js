@@ -116,6 +116,12 @@
     run.onfinish = run.oncancel = function () { p.remove(); if (done) done(); };
   }
 
+  // An empty chat opens from the top, so Sage is seen first on small phones
+  function showWelcome() {
+    if (list.querySelector(".sc-row")) return;
+    requestAnimationFrame(function () { list.scrollTop = 0; place(true); });
+  }
+
   /* ---------- Follow the chat ---------- */
   var waiting = !!list.querySelector(".sc-typing");
 
@@ -123,6 +129,7 @@
     var typing = list.querySelector(".sc-typing");
     var rows = list.querySelectorAll(".sc-row");
     place();
+    showWelcome();
     if (typing && !waiting) {
       setMood("thinking");
       var mine = list.querySelectorAll(".sc-row.out");
@@ -273,6 +280,7 @@
   if (window.ResizeObserver) routes();
   setMood("idle");
   place(true);
+  showWelcome();
   window.addEventListener("load", function () { place(true); });
   wake();
 })();

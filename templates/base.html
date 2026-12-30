@@ -15,6 +15,7 @@
   <link href="{% static 'css/app.css' %}" rel="stylesheet">
   <link href="{% static 'css/mobile.css' %}" rel="stylesheet">
   <link href="{% static 'css/premium.css' %}" rel="stylesheet">
+  <link href="{% static 'css/brand.css' %}" rel="stylesheet">
   <script src="{% static 'js/plotly.min.js' %}"></script>
   {% block extra_head %}{% endblock %}
 </head>
@@ -44,7 +45,7 @@
         <i class="bi bi-list"></i>
       </button>
       <a class="header-brand{% if user.is_authenticated %} d-lg-none{% endif %}" href="{% url 'dashboard:index' %}">
-        <img src="{% static 'img/logo.svg' %}" alt=""><span>SupplySage <em>AI</em></span>
+        <span class="brand-logo" aria-hidden="true"></span><span>SupplySage <em>AI</em></span>
       </a>
 
       {% if user.is_authenticated %}
@@ -56,12 +57,11 @@
       {% endif %}
 
       <div class="header-tools">
-        {% if user.is_authenticated %}
-          <a class="header-btn" href="{% url 'alerts:centre' %}" title="Alert Centre" aria-label="Alert Centre{% if low_stock_count %}, {{ low_stock_count }} low-stock product{{ low_stock_count|pluralize }}{% endif %}">
-            <i class="bi bi-bell" aria-hidden="true"></i>{% if low_stock_count %}<span class="header-dot" aria-hidden="true"></span>{% endif %}
-          </a>
-        {% endif %}
         {% include "includes/theme_button.html" %}
+
+        <!-- The page's own buttons (Add Product, Import...), beside the account.
+             On phones mobile.js puts them under the page title. -->
+        {% if user.is_authenticated %}<div class="page-actions" id="pageActions">{% block page_actions %}{% endblock %}</div>{% endif %}
 
         <!-- Account menu -->
         {% if user.is_authenticated %}
@@ -90,7 +90,7 @@
         <h1>{% block page_title %}SupplySage AI{% endblock %}</h1>
         <p>{% block page_subtitle %}Supply Chain Intelligence &amp; Decision Support{% endblock %}</p>
       </div>
-      <div class="page-head-actions">{% if user.is_authenticated %}{% block page_actions %}{% endblock %}{% endif %}</div>
+      <div class="page-head-actions" id="pageHeadActions"></div>
     </div>
 
     <main class="app-content">

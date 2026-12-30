@@ -12,6 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Manrope:wght@700;800&amp;display=swap" rel="stylesheet">
+  <link href="{% static 'css/brand.css' %}" rel="stylesheet">
   <style>
     :root {
       color-scheme: light;
@@ -29,7 +30,7 @@
     .landing-top, .landing-main, .landing-foot { position: relative; }
     .landing-top { padding: 20px clamp(20px, 5vw, 56px); display: flex; align-items: center; justify-content: space-between; }
     .landing-brand, .landing-brand:hover { display: flex; align-items: center; gap: 12px; font-family: "Manrope", sans-serif; font-weight: 800; font-size: 1.12rem; letter-spacing: -0.02em; color: var(--text); text-decoration: none; }
-    .landing-brand img { width: 42px; height: 42px; border-radius: 50%; }
+    .landing-brand .brand-logo { width: 42px; height: 42px; border-radius: 50%; }
     .header-btn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 17px; transition: border-color 0.18s, color 0.18s; }
     .header-btn:hover { border-color: var(--brand); color: var(--brand); }
     .theme-btn .bi-sun, [data-bs-theme="dark"] .theme-btn .bi-moon-stars { display: none; }
@@ -74,7 +75,7 @@
 
   <header class="landing-top">
     <a href="/" class="landing-brand">
-      <img src="{% static 'img/logo.svg' %}" alt="AKATSUKI X SupplySage logo">
+      <span class="brand-logo" role="img" aria-label="AKATSUKI X SupplySage logo"></span>
       SupplySage AI
     </a>
     {% include "includes/theme_button.html" %}
@@ -99,7 +100,7 @@
       <circle class="lv-dot" cx="222" cy="118" r="8" stroke-width="3"/>
     </svg>
     <h1 class="landing-title">Know when stock runs out, before it does.</h1>
-    <p class="landing-sub">Ask in plain words and get the answer in seconds, on the web or on WhatsApp.</p>
+    <p class="landing-sub">Ask in English or Marathi, by typing or by voice, and get the answer in seconds.</p>
 
     <div class="landing-actions">
       <a href="{% url 'demo' %}" class="btn btn-primary">Try Demo</a>
