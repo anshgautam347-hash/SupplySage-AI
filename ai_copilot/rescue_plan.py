@@ -8,6 +8,7 @@ import math
 
 from django.utils import timezone
 
+from ai_copilot.language import tr
 from inventory.models import Product
 from inventory.optimization import calculate_inventory_optimization
 from procurement.models import PurchaseOrder
@@ -64,12 +65,12 @@ def _situation(product):
 def _supplier_fit(product, supplier):
     """Can this supplier plausibly provide the item? Judged only from recorded data."""
     if supplier.delivery_records.filter(product_sku__iexact=product.sku).exists():
-        return "has delivered this item before"
+        return tr("They have delivered this item before.")
     categories = {c.lower() for c in supplier.products.values_list("category", flat=True) if c}
     if product.category and product.category.lower() in categories:
-        return f"already supplies your {product.category} items"
+        return tr("They already supply your {category} items.", category=product.category)
     if not categories:
-        return "has no items recorded yet"
+        return tr("They have no items recorded yet.")
     return None  # only supplies other kinds of item
 
 
@@ -78,7 +79,7 @@ def _money(value):
 
 
 def _days(count):
-    return f"{count} day" if count == 1 else f"{count} days"
+    return f"{count} {tr('day') if count == 1 else tr('days')}"
 
 
 def _most_urgent(workspace):
@@ -106,7 +107,7 @@ def build_rescue_plan(product=None, workspace=None):
         if product is None:
             return {
                 "type": "rescue_plan",
-                "explanation": "No rescue plan is needed. Every product can last until a new order would arrive.",
+                "explanation": tr("No rescue plan is needed. Every product can last until a new order would arrive."),
                 "options": [], "steps": [], "calculation_source": source,
             }
     else:
@@ -134,14 +135,14 @@ def build_rescue_plan(product=None, workspace=None):
 
     if demand <= 0:
         return {**base, "options": [], "steps": [],
-                "explanation": f"{product.name} has no recorded demand, so a rescue plan cannot be calculated."}
+                "explanation": tr("{name} has no recorded demand, so a rescue plan cannot be calculated.", name=product.name)}
     if situation["unmet"] <= 0:
         return {**base, "options": [], "steps": [],
-                "explanation": f"{product.name} does not need a rescue plan. Stock and dated deliveries "
-                               f"cover the {_days(lead)} a new order would take."}
+                "explanation": tr("{name} does not need a rescue plan. Stock and dated deliveries "
+                                  "cover the {lead} a new order would take.", name=product.name, lead=_days(lead))}
 
     options = [{
-        "option": "Only order from usual supplier",
+        "option": tr("Only order from usual supplier"),
         "arrives_in_days": lead, "quantity": opt.recommended_order_quantity,
         "units_short": base["units_short"], "days_short": situation["short_days"],
         "order_value": round(opt.recommended_order_quantity * price, 2),
@@ -165,11 +166,11 @@ def build_rescue_plan(product=None, workspace=None):
             stock, demand, lead, situation["arrivals"] + [(arrival, quantity)]
         )
         bridges.append({
-            "option": f"Bridge order from {ranked.supplier.name}",
+            "option": tr("Bridge order from {supplier}", supplier=ranked.supplier.name),
             "supplier_name": ranked.supplier.name,
             "supplier_score": ranked.composite_score,
             "why_this_supplier": fit,
-            "known_fit": fit != "has no items recorded yet",
+            "known_fit": fit != tr("They have no items recorded yet."),
             "arrives_in_days": arrival, "quantity": quantity,
             "units_short": math.ceil(unmet - 1e-6), "days_short": short_days,
             "order_value": round(quantity * price, 2),
@@ -185,45 +186,47 @@ def build_rescue_plan(product=None, workspace=None):
         best["recommended"] = True
         wait = best["arrives_in_days"]
         main_quantity = max(0, opt.recommended_order_quantity - best["quantity"])
-        steps.append(f"Today: ask {best['supplier_name']} for {best['quantity']} units "
-                     f"({_money(best['order_value'])}). They {best['why_this_supplier'].replace('has ', 'have ', 1).replace('supplies', 'supply')}. "
-                     "Confirm stock and price first.")
+        steps.append(tr("Today: ask {supplier} for {quantity} units ({cost}). {fit} Confirm stock and price first.",
+                        supplier=best["supplier_name"], quantity=best["quantity"], cost=_money(best["order_value"]),
+                        fit=best["why_this_supplier"]))
         if main_quantity:
-            steps.append(f"Today: order {main_quantity} units from {product.supplier.name} "
-                         f"({_money(main_quantity * price)}) for the longer term.")
-        advice = (f"A bridge order from {best['supplier_name']} cuts the shortage from "
-                  f"{base['units_short']} to {best['units_short']} units.")
+            steps.append(tr("Today: order {quantity} units from {supplier} ({cost}) for the longer term.",
+                            quantity=main_quantity, supplier=product.supplier.name, cost=_money(main_quantity * price)))
+        advice = tr("A bridge order from {supplier} cuts the shortage from {before} to {after} units.",
+                    supplier=best["supplier_name"], before=base["units_short"], after=best["units_short"])
     else:
         options[0]["recommended"] = True
-        steps.append(f"Today: order {opt.recommended_order_quantity} units from {product.supplier.name} "
-                     f"({_money(opt.recommended_order_quantity * price)}) and ask for the first "
-                     f"{base['units_short']} units by express delivery.")
-        advice = "No faster supplier for this kind of item is on record, so ask your usual supplier for express delivery."
+        steps.append(tr("Today: order {quantity} units from {supplier} ({cost}) and ask for the first {short} units "
+                        "by express delivery.", quantity=opt.recommended_order_quantity, supplier=product.supplier.name,
+                        cost=_money(opt.recommended_order_quantity * price), short=base["units_short"]))
+        advice = tr("No faster supplier for this kind of item is on record, so ask your usual supplier for express delivery.")
 
     # Limiting sales does not create stock; it keeps some for the customers who matter most.
     first_delivery = min([wait] + [day for day, _ in situation["arrivals"]])
     daily_limit = math.floor(stock / first_delivery) if first_delivery else 0
     if days_left is not None and first_delivery > days_left:
         if daily_limit >= 1:
-            steps.append(f"Until the next delivery ({_days(first_delivery)}): limit sales to about "
-                         f"{daily_limit} a day and serve key customers first.")
+            steps.append(tr("Until the next delivery ({time}): limit sales to about {limit} a day and serve key "
+                            "customers first.", time=_days(first_delivery), limit=daily_limit))
         elif stock > 0:
-            steps.append(f"Keep the last {stock} units for key customers until the next delivery.")
+            steps.append(tr("Keep the last {stock} units for key customers until the next delivery.", stock=stock))
 
     assumptions = [
-        f"Order values use the current unit price ({_money(price)}). Rush delivery fees are not included.",
-        "Suppliers are matched by past deliveries and product category, so confirm before ordering.",
+        tr("Order values use the current unit price ({price}). Rush delivery fees are not included.", price=_money(price)),
+        tr("Suppliers are matched by past deliveries and product category, so confirm before ordering."),
     ]
     if situation["overdue"]:
-        assumptions.append(f"{situation['overdue']} units on order have no valid delivery date, "
-                           "so they are not counted.")
+        assumptions.append(tr("{n} units on order have no valid delivery date, so they are not counted.",
+                              n=situation["overdue"]))
 
     if stock <= 0:
-        opening = f"{product.name} is out of stock"
+        opening = tr("{name} is out of stock, but {supplier} needs {lead}.",
+                     name=product.name, supplier=product.supplier.name, lead=_days(lead))
     else:
-        opening = f"{product.name} runs out in about {days_left:g} days"
-    explanation = (f"{opening}, but {product.supplier.name} needs {_days(lead)}. Ordering only from them "
-                   f"leaves you short for {_days(situation['short_days'])}: {base['units_short']} units "
-                   f"worth {_money(base['value_short'])}. {advice}")
+        opening = tr("{name} runs out in about {left} days, but {supplier} needs {lead}.",
+                     name=product.name, left=f"{days_left:g}", supplier=product.supplier.name, lead=_days(lead))
+    gap = tr("Ordering only from them leaves you short for {gap}: {short} units worth {cost}.",
+             gap=_days(situation["short_days"]), short=base["units_short"], cost=_money(base["value_short"]))
+    explanation = f"{opening} {gap} {advice}"
     return {**base, "explanation": explanation, "options": options, "steps": steps,
             "assumptions": assumptions}
