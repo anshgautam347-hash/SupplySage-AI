@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Bulk Inventory Import{% endblock %}
 {% block page_title %}Bulk Inventory Import{% endblock %}
-{% block page_subtitle %}Upload CSV or Excel (.xlsx) files with preview, validation, and downloadable error reports{% endblock %}
+{% block page_subtitle %}Upload any file format (CSV, TSV, XLSX, XLS, ODS, JSON) with preview, validation, and downloadable error reports{% endblock %}
 
 {% block page_actions %}
   <a href="{% url 'inventory:import_template' 'csv' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-download me-1"></i>CSV Template</a>
@@ -18,8 +18,8 @@
           {% csrf_token %}
           <input type="hidden" name="stage" value="preview">
           <div class="mb-3">
-            <label class="form-label">Select CSV or Excel (.xlsx) File (max 5 MB)</label>
-            <input type="file" name="import_file" accept=".csv,.xlsx" class="form-control form-control-sm" required>
+            <label class="form-label">Select Inventory File (any file format, max 5 MB)</label>
+            <input type="file" name="import_file" accept="*/*" class="form-control form-control-sm" required>
           </div>
           <div class="mb-3">
             <label class="form-label">Duplicate SKU Handling</label>
@@ -29,8 +29,7 @@
             </select>
           </div>
           <div class="notice-bar small mb-3">
-            <strong>Required columns:</strong> <code>{{ expected_columns|join:", " }}</code>.<br>
-            Suppliers must already exist in your workspace (matched by name, never auto-created).
+            Minimum required columns: product_name, category, current_stock, supplier_name. Optional fields (sku, reorder_level, unit_price, average_daily_demand, supplier_lead_time_days) are auto-filled if missing and can be edited later in Inventory. Suppliers are auto-created or updated in Suppliers on import.
           </div>
           <button type="submit" class="btn btn-primary-ss btn-sm w-100">Preview &amp; Validate</button>
         </form>
@@ -50,11 +49,14 @@
             <span class="text-primary">Update: <strong>{{ preview.update_count }}</strong></span>
             <span class="text-muted">Skip: <strong>{{ preview.skip_count }}</strong></span>
             <span class="text-danger">Failed: <strong>{{ preview.failed_count }}</strong></span>
+            {% if preview.suppliers_to_create_count or preview.suppliers_to_update_count %}
+              <span class="text-info">Suppliers: <strong>+{{ preview.suppliers_to_create_count }}</strong> / <strong>&#8635;{{ preview.suppliers_to_update_count }}</strong></span>
+            {% endif %}
           </div>
 
           {% if preview.warnings %}
-            <div class="alert alert-warning py-2 small mb-2">
-              <strong>Warnings:</strong> {{ preview.warnings|slice:":3"|join:" | " }}
+            <div class="alert alert-warning py-2 small mb-2" style="max-height: 110px; overflow-y: auto;">
+              <strong>Warnings ({{ preview.warnings|length }}):</strong> {{ preview.warnings|slice:":10"|join:" | " }}
             </div>
           {% endif %}
 

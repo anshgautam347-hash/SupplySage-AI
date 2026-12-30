@@ -1,7 +1,12 @@
+import io
+import json
+import zipfile
 from decimal import Decimal
 
+import openpyxl
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
@@ -261,36 +266,44 @@ class InventoryImportOnboardingAndStockOpsTests(TestCase):
             "New Sensor,SENS-99,Electronics,40,15,25.00,4.00,Acme Components,7\n"
             "Updated Pump,PUMP-01,Mechanical,99,20,55.00,4.00,Acme Components,7\n"
             "Bad Stock,BAD-1,Parts,-5,10,10.00,1.00,Acme Components,7\n"
-            "Missing Sup,MIS-1,Parts,10,5,10.00,1.00,Unknown Vendor,7\n"
+            "New Vendor Item,NEWV-1,Parts,10,5,10.00,1.00,Unknown Vendor,12\n"
         ).encode("utf-8")
 
-        # Skip mode
+        # Skip mode: Unknown Vendor is now allowed and queued for auto-creation; only negative stock fails.
         preview_skip = parse_and_validate_bytes(
             file_name="catalog.csv",
             raw_bytes=csv_bytes,
             workspace=self.workspace,
             duplicate_mode=InventoryImportJob.MODE_SKIP,
         )
-        self.assertEqual(preview_skip.create_count, 1)
+        self.assertEqual(preview_skip.create_count, 2)
         self.assertEqual(preview_skip.skip_count, 1)
-        self.assertEqual(preview_skip.failed_count, 2)
+        self.assertEqual(preview_skip.failed_count, 1)
+        self.assertEqual(preview_skip.suppliers_to_create_count, 1)
+        # Preview must not write suppliers to the DB.
+        self.assertFalse(Supplier.objects.filter(workspace=self.workspace, name="Unknown Vendor").exists())
 
         job = commit_inventory_import(preview=preview_skip, workspace=self.workspace, user=self.user)
-        self.assertEqual(job.created_count, 1)
+        self.assertEqual(job.created_count, 2)
         self.assertEqual(job.skipped_count, 1)
-        self.assertEqual(job.failed_count, 2)
+        self.assertEqual(job.failed_count, 1)
+        self.assertEqual(job.suppliers_created, 1)
         self.assertTrue(Product.objects.filter(workspace=self.workspace, sku="SENS-99").exists())
+        new_vendor_prod = Product.objects.get(workspace=self.workspace, sku="NEWV-1")
+        new_vendor = Supplier.objects.get(workspace=self.workspace, name="Unknown Vendor")
+        self.assertEqual(new_vendor.average_delivery_time, 12)
+        self.assertEqual(new_vendor_prod.supplier_id, new_vendor.id)
         self.product.refresh_from_db()
         self.assertEqual(self.product.current_stock, 30)  # skipped
 
-        # Update mode (both SENS-99 created above and PUMP-01 now exist)
+        # Update mode (SENS-99, NEWV-1, and PUMP-01 all exist)
         preview_upd = parse_and_validate_bytes(
             file_name="catalog.csv",
             raw_bytes=csv_bytes,
             workspace=self.workspace,
             duplicate_mode=InventoryImportJob.MODE_UPDATE,
         )
-        self.assertEqual(preview_upd.update_count, 2)
+        self.assertEqual(preview_upd.update_count, 3)
         commit_inventory_import(preview=preview_upd, workspace=self.workspace, user=self.user)
         self.product.refresh_from_db()
         self.assertEqual(self.product.current_stock, 99)
@@ -299,6 +312,172 @@ class InventoryImportOnboardingAndStockOpsTests(TestCase):
         self.assertIn("product_name,sku", build_template_csv())
         xlsx_bytes = build_template_xlsx()
         self.assertTrue(xlsx_bytes[:2] == b"PK")
+
+    def test_aliases_defaults_auto_sku_and_duplicate_modes(self):
+        tsv_bytes = (
+            "Product\tCategory\tQty\tSupplier\n"
+            "Relay Switch\tElectronics\t\t  acme components  \n"
+            "Cable Tie\tHardware\tabc\tNew Global Supply\n"
+        ).encode("utf-8")
+
+        preview = parse_and_validate_bytes(
+            file_name="minimal.tsv",
+            raw_bytes=tsv_bytes,
+            workspace=self.workspace,
+            duplicate_mode=InventoryImportJob.MODE_SKIP,
+        )
+        self.assertEqual(preview.fatal_error, "")
+        self.assertEqual(preview.failed_count, 0)
+        self.assertEqual(preview.create_count, 2)
+        self.assertTrue(preview.valid_rows[0].sku_auto_generated)
+        self.assertEqual(preview.valid_rows[0].current_stock, 0)
+        self.assertEqual(preview.valid_rows[0].reorder_level, 10)
+        self.assertEqual(preview.valid_rows[0].unit_price, Decimal("0.00"))
+        self.assertEqual(preview.valid_rows[0].average_daily_demand, Decimal("0.00"))
+        self.assertEqual(preview.valid_rows[0].supplier_lead_time_days, 7)
+        self.assertTrue(any("current_stock" in w for w in preview.warnings))
+
+        commit_inventory_import(preview=preview, workspace=self.workspace, user=self.user)
+        # Existing supplier matched case-insensitively with whitespace trimmed; existing lead time preserved.
+        self.assertEqual(Supplier.objects.filter(workspace=self.workspace).count(), 2)
+        self.supplier.refresh_from_db()
+        self.assertEqual(self.supplier.average_delivery_time, 7)
+        self.assertEqual(self.supplier.contact_person, "Jane")
+        relay = Product.objects.get(workspace=self.workspace, name="Relay Switch")
+        self.assertEqual(relay.supplier_id, self.supplier.id)
+
+        # Re-importing the exact same SKU-less file respects skip mode.
+        preview_re_skip = parse_and_validate_bytes(
+            file_name="minimal.tsv",
+            raw_bytes=tsv_bytes,
+            workspace=self.workspace,
+            duplicate_mode=InventoryImportJob.MODE_SKIP,
+        )
+        self.assertEqual(preview_re_skip.skip_count, 2)
+        self.assertEqual(preview_re_skip.create_count, 0)
+
+        # And respects update mode.
+        preview_re_upd = parse_and_validate_bytes(
+            file_name="minimal.tsv",
+            raw_bytes=tsv_bytes,
+            workspace=self.workspace,
+            duplicate_mode=InventoryImportJob.MODE_UPDATE,
+        )
+        self.assertEqual(preview_re_upd.update_count, 2)
+
+    def test_supplier_metadata_sync_updates_only_provided_fields(self):
+        payload = json.dumps({
+            "items": [
+                {
+                    "name": "Servo Motor",
+                    "category": "Robotics",
+                    "stock": 14,
+                    "supplier": "acme components",
+                    "lead_time": 11,
+                    "supplier_location": "Detroit, USA",
+                }
+            ]
+        }).encode("utf-8")
+
+        preview = parse_and_validate_bytes(
+            file_name="stock.json",
+            raw_bytes=payload,
+            workspace=self.workspace,
+        )
+        self.assertEqual(preview.fatal_error, "")
+        self.assertEqual(preview.suppliers_to_update_count, 1)
+        job = commit_inventory_import(preview=preview, workspace=self.workspace, user=self.user)
+        self.assertEqual(job.suppliers_updated, 1)
+        self.supplier.refresh_from_db()
+        self.assertEqual(self.supplier.average_delivery_time, 11)
+        self.assertEqual(self.supplier.location, "Detroit, USA")
+        # Omitted metadata fields must stay preserved.
+        self.assertEqual(self.supplier.contact_person, "Jane")
+        self.assertEqual(self.supplier.email, "jane@acme.example")
+        self.assertEqual(self.supplier.phone, "123")
+
+    def test_ods_and_xlsx_parsing_and_graceful_non_tabular_failure(self):
+        # Minimal valid ODS zip archive in memory
+        content_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<office:document-content '
+            'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+            'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+            'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">'
+            '<office:body><office:spreadsheet><table:table table:name="Sheet1">'
+            '<table:table-row>'
+            '<table:table-cell><text:p>product</text:p></table:table-cell>'
+            '<table:table-cell><text:p>category</text:p></table:table-cell>'
+            '<table:table-cell><text:p>qty</text:p></table:table-cell>'
+            '<table:table-cell><text:p>supplier</text:p></table:table-cell>'
+            '</table:table-row>'
+            '<table:table-row>'
+            '<table:table-cell><text:p>ODS Bolt</text:p></table:table-cell>'
+            '<table:table-cell><text:p>Fasteners</text:p></table:table-cell>'
+            '<table:table-cell office:value="25"><text:p>25</text:p></table:table-cell>'
+            '<table:table-cell><text:p>ODS Vendor</text:p></table:table-cell>'
+            '</table:table-row>'
+            '</table:table></office:spreadsheet></office:body></office:document-content>'
+        ).encode("utf-8")
+        ods_buf = io.BytesIO()
+        with zipfile.ZipFile(ods_buf, "w") as zf:
+            zf.writestr("content.xml", content_xml)
+
+        ods_preview = parse_and_validate_bytes(
+            file_name="items.ods",
+            raw_bytes=ods_buf.getvalue(),
+            workspace=self.workspace,
+        )
+        self.assertEqual(ods_preview.fatal_error, "")
+        self.assertEqual(ods_preview.create_count, 1)
+        self.assertEqual(ods_preview.valid_rows[0].current_stock, 25)
+
+        # XLSX with alias headers
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.append(["Name", "Category", "Stock", "Vendor"])
+        ws.append(["Excel Valve", "Hydraulics", 8, "Acme Components"])
+        xlsx_buf = io.BytesIO()
+        wb.save(xlsx_buf)
+        xlsx_preview = parse_and_validate_bytes(
+            file_name="items.xlsx",
+            raw_bytes=xlsx_buf.getvalue(),
+            workspace=self.workspace,
+        )
+        self.assertEqual(xlsx_preview.fatal_error, "")
+        self.assertEqual(xlsx_preview.create_count, 1)
+
+        # Non-tabular / unreadable files fail gracefully without raising.
+        for fname, raw in (
+            ("photo.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"),
+            ("doc.pdf", b"%PDF-1.4\n%binary"),
+            ("bad.json", b"{not valid json"),
+            ("notes.txt", b"Just a plain paragraph with no tabular columns."),
+            ("corrupt.ods", b"not a zip file"),
+            ("corrupt.xlsx", b"not an xlsx file"),
+        ):
+            res = parse_and_validate_bytes(file_name=fname, raw_bytes=raw, workspace=self.workspace)
+            self.assertTrue(res.fatal_error, f"Expected graceful error for {fname}")
+
+    def test_import_page_ui_copy_accept_attr_and_graceful_upload_error(self):
+        self.client.force_login(self.user)
+        url = reverse("inventory:import")
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'accept="*/*"')
+        self.assertContains(
+            resp,
+            "Minimum required columns: product_name, category, current_stock, supplier_name. "
+            "Optional fields (sku, reorder_level, unit_price, average_daily_demand, supplier_lead_time_days) "
+            "are auto-filled if missing and can be edited later in Inventory. "
+            "Suppliers are auto-created or updated in Suppliers on import.",
+        )
+
+        # Uploading a PNG returns HTTP 200 with graceful error message.
+        png_upload = SimpleUploadedFile("image.png", b"\x89PNG\r\n\x1a\n\x00\x00", content_type="image/png")
+        post_resp = self.client.post(url, {"stage": "preview", "import_file": png_upload})
+        self.assertEqual(post_resp.status_code, 200)
+        self.assertContains(post_resp, "not a supported tabular file")
 
     def test_onboarding_sample_dataset_stays_isolated_to_workspace(self):
         other_user = User.objects.create_user(username="other", password="StrongPassword!123")

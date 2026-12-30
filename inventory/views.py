@@ -380,7 +380,7 @@ def inventory_onboarding(request):
 
 @login_required
 def inventory_import(request):
-    """Upload, preview, and commit CSV/XLSX inventory imports scoped to user's workspace."""
+    """Upload, preview, and commit bulk inventory imports scoped to user's workspace."""
     workspace = get_user_workspace(request.user)
     preview = None
     encoded_payload = ""
@@ -408,16 +408,23 @@ def inventory_import(request):
                 messages.error(request, preview.fatal_error)
             else:
                 job = commit_inventory_import(preview=preview, workspace=workspace, user=request.user)
+                sup_msg = ""
+                if getattr(job, "suppliers_created", 0) or getattr(job, "suppliers_updated", 0):
+                    sup_msg = (
+                        f" Suppliers synced: {job.suppliers_created} created, "
+                        f"{job.suppliers_updated} updated."
+                    )
                 messages.success(
                     request,
                     f"Import complete ({job.file_name}): {job.created_count} created, "
-                    f"{job.updated_count} updated, {job.skipped_count} skipped, {job.failed_count} failed.",
+                    f"{job.updated_count} updated, {job.skipped_count} skipped, "
+                    f"{job.failed_count} failed.{sup_msg}",
                 )
                 return redirect("inventory:import")
         else:
             upload = request.FILES.get("import_file")
             if not upload:
-                messages.error(request, "Please select a .csv or .xlsx file.")
+                messages.error(request, "Please select a file to upload.")
             else:
                 raw_bytes = upload.read()
                 preview = parse_and_validate_bytes(
