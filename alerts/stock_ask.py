@@ -6,6 +6,7 @@ from django.utils.html import escape
 
 from dashboard.demo_tools import user_workspace
 from inventory.models import Product
+from inventory.optimization import calculate_inventory_optimization
 
 PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>Ask SupplySage</title>
 <style>body{font-family:Arial,sans-serif;max-width:640px;margin:40px auto;padding:0 16px}
@@ -28,16 +29,17 @@ def _answer(products, text):
         names = ", ".join(p.name for p in products[:10]) or "no products yet"
         return f"Ask about a product by name, for example: when will Sensor run out? Products: {names}"
 
+    # Same demand estimate as Smart Chat, so both give the same number of days.
+    opt = calculate_inventory_optimization(match)
     stock = match.current_stock
-    demand = float(match.average_daily_demand or 0)
+    days = opt.days_of_inventory_remaining
     if stock <= 0:
         return f"{match.name} is OUT OF STOCK. Reorder now (reorder level {match.reorder_level})."
-    if demand <= 0:
+    if days is None:
         return f"{match.name}: {stock} in stock. No daily demand recorded yet."
-    days = stock / demand
     return (
         f"{match.name}: {stock} in stock. At the current rate it runs out in about "
-        f"{days:.0f} days. Reorder level is {match.reorder_level}."
+        f"{days:g} days. Reorder level is {match.reorder_level}."
     )
 
 

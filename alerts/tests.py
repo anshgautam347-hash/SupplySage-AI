@@ -1,4 +1,6 @@
+import os
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -13,6 +15,11 @@ from .services import create_alert_with_dedupe, send_whatsapp_alert
 
 class AlertsAndWhatsAppTests(TestCase):
     def setUp(self):
+        # Hide real Twilio keys from .env so tests can never contact Twilio.
+        blank = {"TWILIO_ACCOUNT_SID": "", "TWILIO_AUTH_TOKEN": "", "TWILIO_WHATSAPP_FROM": ""}
+        env = patch.dict(os.environ, blank)
+        env.start()
+        self.addCleanup(env.stop)
         self.user = User.objects.create_user(username="alert_user", password="StrongPassword!123")
         supplier = Supplier.objects.create(
             name="Alert Vendor", contact_person="V", email="v@example.com",

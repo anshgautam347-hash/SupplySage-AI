@@ -11,6 +11,7 @@ ALLOWED_INTENTS = {
     "delayed_shipments",
     "excess_inventory",
     "stock_status",
+    "rescue_plan",
 }
 
 PRODUCT_REQUIRED_INTENTS = {"simulate", "explain_risk", "compare_strategies"}

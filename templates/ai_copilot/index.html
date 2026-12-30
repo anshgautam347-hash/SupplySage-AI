@@ -20,6 +20,18 @@
   .sc-data .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .sc-data th.num { text-align: right; }
   .sc-data .code { white-space: nowrap; color: #54656f; }
+  .sc-data td, .sc-data th { overflow-wrap: normal; }
+  .sc-data-wrap { container-type: inline-size; }
+  /* Narrow bubble: show each record as a small card so nothing is cut off. */
+  @container (max-width: 640px) {
+    .sc-data thead { display: none; }
+    .sc-data, .sc-data tbody { display: block; }
+    .sc-data tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; border: 1px solid #e9edef; border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+    .sc-data td, .sc-data .num { display: block; border: 0; padding: 0; text-align: left; white-space: normal; }
+    .sc-data td::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 400; color: #667781; }
+    .sc-data td:first-child { grid-column: 1 / -1; font-size: 14px; font-weight: 600; }
+    .sc-data td:first-child::before { display: none; }
+  }
   .sc-muted { color: #8696a0; }
   .sc-pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
   .sc-pill.red { background: #fde2e1; color: #b42318; }
@@ -31,6 +43,13 @@
   .sc-kv-row span:last-child { color: #111b21; text-align: right; font-variant-numeric: tabular-nums; }
   .sc-list-title { font-size: 12.5px; font-weight: 600; color: #667781; margin: 8px 0 2px; }
   .sc-ul { margin: 0 0 4px; padding-left: 18px; font-size: 13px; line-height: 18px; }
+  .sc-stats { display: flex; gap: 8px; margin: 4px 0 8px; }
+  .sc-stat { flex: 1; min-width: 0; background: #f0f2f5; border-radius: 8px; padding: 8px 10px; }
+  .sc-stat b { display: block; font-size: 16px; color: #111b21; }
+  .sc-stat span { font-size: 12px; color: #54656f; }
+  .sc-option { border: 1px solid #e9edef; border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 13px; line-height: 19px; }
+  .sc-option.best { border-color: #00a884; background: #f3fcf7; }
+  .sc-option-name { font-weight: 600; }
   .sc-foot { font-size: 11px; color: #8696a0; margin-top: 8px; line-height: 15px; }
 </style>
 
@@ -112,7 +131,7 @@
   var hasGemini = wrap.getAttribute("data-gemini") === "1";
   var suggestions = [];
   try { suggestions = JSON.parse(document.getElementById("scSuggestions").textContent) || []; } catch (e) { suggestions = []; }
-  suggestions = suggestions.slice(0, 4);
+  suggestions = ["Give me a rescue plan for my most urgent product"].concat(suggestions).slice(0, 4);
   var busy = false;
 
   function newChat() {
@@ -245,7 +264,7 @@
     var body = shown.map(function (r) {
       return "<tr>" + cols.map(function (c) {
         var cls = (isRightAligned(c) ? "num " : "") + (c.code ? "code" : "");
-        return '<td class="' + cls.trim() + '">' + formatCell(c, r) + "</td>";
+        return '<td data-label="' + esc(c.l) + '" class="' + cls.trim() + '">' + formatCell(c, r) + "</td>";
       }).join("") + "</tr>";
     }).join("");
     var more = rows.length > shown.length
@@ -272,9 +291,32 @@
     return '<div class="sc-foot">Source: ' + esc(src) + "</div>";
   }
 
+  // Plain-language explanation of the maths behind each answer type.
+  var DEMAND_NOTE = "Expected daily demand is the higher of your past average and the 7-day forecast.";
+  var HOW = {
+    replenishment_recommendations: [
+      "Reorder point = expected demand while you wait for delivery + safety stock.",
+      "Order quantity refills stock to the reorder point, plus one cost-efficient batch. Stock already on its way is subtracted.",
+      "Estimated cost = order quantity x unit price.",
+      DEMAND_NOTE
+    ],
+    stock_status: ["Days of cover = available stock / expected daily demand.", DEMAND_NOTE,
+      "\"Order now\" means stock will run out before a new delivery can arrive."],
+    shortage_check: ["Days of cover = available stock / expected daily demand.", DEMAND_NOTE,
+      "\"Order now\" means stock will run out before a new delivery can arrive."],
+    rescue_plan: ["We go day by day until the usual delivery and count the units you cannot supply.",
+      "Each option adds its delivery on the day it would arrive, then we count again.", DEMAND_NOTE],
+    high_risk_summary: ["Risk compares days of stock left with supplier delivery time, reorder level, demand changes and supplier reliability."],
+    risk: ["Risk compares days of stock left with supplier delivery time, reorder level, demand changes and supplier reliability."],
+    excess_inventory: ["An item counts as excess when its stock would last more than 90 days."],
+    supplier_performance: ["Rates come only from deliveries recorded in SupplySage."]
+  };
+
   function detailsBlock(data) {
-    return '<details class="sc-details"><summary>Full details</summary><pre>' +
-      esc(JSON.stringify(data, null, 2)) + "</pre></details>";
+    var lines = HOW[data.type];
+    if (!lines) return "";
+    return '<details class="sc-details"><summary>How is this calculated?</summary><ul class="sc-ul">' +
+      lines.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul></details>";
   }
 
   function shortageAction(r) {
@@ -407,7 +449,39 @@
       footBlock(data) + detailsBlock(data);
   }
 
+  // Rescue plan: key numbers, options side by side, then steps to take today.
+  function renderRescue(data) {
+    var html = headBlock(data.product_name ? "Rescue plan: " + data.product_name : "Rescue plan", data.explanation);
+    var options = data.options || [];
+    if (options.length) {
+      html += '<div class="sc-stats">' + [
+        [data.available_stock > 0 ? cellNum(data.days_left) + " days" : "Out", "stock left"],
+        [cellNum(data.lead_time_days) + " days", "usual delivery"],
+        [cellNum(data.units_short) + " units", "short if you wait"]
+      ].map(function (s) {
+        return '<div class="sc-stat"><b>' + esc(s[0]) + "</b><span>" + esc(s[1]) + "</span></div>";
+      }).join("") + "</div>";
+      html += '<div class="sc-list-title">Your options</div>' + options.map(function (o) {
+        return '<div class="sc-option' + (o.recommended ? " best" : "") + '"><div class="sc-option-name">' + esc(o.option) +
+          (o.recommended ? ' <span class="sc-pill green">Best option</span>' : "") + "</div><div>Order " + cellNum(o.quantity) +
+          " units (" + formatCell({ k: "order_value", money: true }, o) + "), arrives in " + cellNum(o.arrives_in_days) +
+          " days</div><div>Still short: <b>" + cellNum(o.units_short) + " units</b> over " + cellNum(o.days_short) + " days</div></div>";
+      }).join("");
+    }
+    if ((data.steps || []).length) {
+      html += '<div class="sc-list-title">What to do now</div><ol class="sc-ul">' +
+        data.steps.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ol>";
+    }
+    if ((data.assumptions || []).length) html += '<div class="sc-foot">' + esc(data.assumptions.join(" ")) + "</div>";
+    return html + footBlock(data) + detailsBlock(data);
+  }
+
+  function cellNum(v) {
+    return isNum(v) ? v.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "0";
+  }
+
   function renderStructured(data) {
+    if (data.type === "rescue_plan") return renderRescue(data);
     var view = VIEWS[data.type];
     if (!view) return renderGeneric(data);
     var html = headBlock(view.title, data.explanation);

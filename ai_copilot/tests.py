@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from ai_copilot.intent import validate_intent
+from ai_copilot.rescue_plan import build_rescue_plan
 from ai_copilot.resolver import AmbiguousProductError, ProductNotFoundError
 from inventory.models import Product
 from suppliers.models import Supplier
@@ -149,3 +150,58 @@ class OrchestratorTests(TestCase):
         from ai_copilot.resolver import resolve_product
         with self.assertRaises(AmbiguousProductError):
             resolve_product("Valve", workspace=ws)
+
+
+class RescuePlanTests(TestCase):
+    def setUp(self):
+        user = User.objects.create_user(username="rescue_user", password="StrongPassword!123")
+        self.workspace = get_user_workspace(user)
+        self.slow = self._supplier("Slow Parts", 18)
+        self.fast = self._supplier("Fast Parts", 5)
+        self.product = self._product("Sensor", "S-1", self.slow, 18, stock=20)
+
+    def _supplier(self, name, days):
+        return Supplier.objects.create(
+            workspace=self.workspace, name=name, contact_person="A", email="a@example.com",
+            phone="1", location="X", average_delivery_time=days, reliability_score=Decimal("90"),
+        )
+
+    def _product(self, name, sku, supplier, lead, stock, category="Electronics"):
+        return Product.objects.create(
+            workspace=self.workspace, name=name, sku=sku, category=category, current_stock=stock,
+            reorder_level=5, unit_price=Decimal("10"), average_daily_demand=Decimal("10"),
+            supplier=supplier, supplier_lead_time_days=lead,
+        )
+
+    def test_gap_and_bridge_numbers(self):
+        self._product("Fan", "F-1", self.fast, 5, stock=9999)
+        plan = build_rescue_plan(self.product)
+        # 10 a day for 18 days = 180 needed, 20 in stock, so 160 short over 16 days.
+        self.assertEqual((plan["units_short"], plan["days_short"]), (160, 16))
+        best = plan["options"][1]
+        # Arrives day 5: days 2-4 are lost (30), the other 130 are bridged.
+        self.assertEqual((best["quantity"], best["units_short"]), (130, 30))
+        self.assertTrue(best["recommended"])
+
+    def test_supplier_of_other_category_is_not_suggested(self):
+        self._product("Tape", "T-1", self.fast, 5, stock=9999, category="Packaging")
+        self.assertEqual(len(build_rescue_plan(self.product)["options"]), 1)
+
+    def test_live_changes_and_healthy_stock(self):
+        self.product.current_stock = 500
+        self.product.save()
+        self.assertEqual(build_rescue_plan(workspace=self.workspace)["options"], [])
+        self.product.delete()
+        self.assertEqual(build_rescue_plan(workspace=self.workspace)["steps"], [])
+
+    def test_out_of_stock_product(self):
+        self.product.current_stock = 0
+        self.product.save()
+        plan = build_rescue_plan(self.product)
+        self.assertIn("is out of stock", plan["explanation"])
+        self.assertEqual(plan["units_short"], 180)
+
+    @patch("ai_copilot.orchestrator.ask_gemini", return_value='{"intent": "rescue_plan", "product": "Sensor"}')
+    def test_chat_question_returns_plan(self, _gemini):
+        from ai_copilot.orchestrator import answer
+        self.assertEqual(answer("What should I do about Sensor?", self.workspace)["type"], "rescue_plan")

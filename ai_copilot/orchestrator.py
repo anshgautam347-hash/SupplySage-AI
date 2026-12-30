@@ -9,8 +9,10 @@ from dataclasses import asdict
 
 from ai_copilot.gemini_client import ask_gemini
 from ai_copilot.intent import validate_intent
+from ai_copilot.rescue_plan import build_rescue_plan
 from ai_copilot.resolver import resolve_product
 from inventory.models import Product
+from inventory.optimization import calculate_inventory_optimization
 from logistics.models import Shipment
 from logistics.services import analyze_shipment_delay_impact
 from procurement.services import build_replenishment_plan
@@ -24,6 +26,7 @@ from suppliers.services import get_all_supplier_performance
 PROMPT = """You convert a supply chain question into strict JSON only (no markdown fences).
 Allowed intents:
 - "stock_status": current stock, days of cover, or run-out timing for one named product; OR, if no product is named, a list of products that are short or at their reorder level
+- "rescue_plan": what to DO about a stockout: how to avoid it, survive it, or cover the gap until delivery (product optional; leave it out to use the most urgent product)
 - "explain_risk": explain risk for one named product
 - "high_risk_summary": list products with highest stockout risk or needing immediate attention
 - "simulate": simulate demand change / supplier delay for one named product
@@ -33,16 +36,18 @@ Allowed intents:
 - "supplier_performance": which suppliers have the best or worst delivery performance
 - "delayed_shipments": which shipments are delayed or may cause stockouts
 - "excess_inventory": which products have excess inventory
-- "unsupported": any question unrelated to supply-chain management
+- "unsupported": only for questions clearly unrelated to stock, products, suppliers, orders, deliveries, costs or demand. If unsure, choose the closest intent above
 
 Examples:
 - "When will Sensor run out?" -> stock_status with product "Sensor"
 - "What is short right now?" -> stock_status with no product
+- "What should I do about Sensor?" -> rescue_plan with product "Sensor"
+- "Give me a rescue plan" -> rescue_plan with no product
 - "What should we order and from whom?" -> replenishment_recommendations
 
 Keys:
 "intent": one of the allowed intents above
-"product": product name or SKU (required for explain_risk, simulate, compare_strategies; optional for stock_status and financial_exposure)
+"product": product name or SKU (required for explain_risk, simulate, compare_strategies; optional for stock_status, rescue_plan and financial_exposure)
 "demand_increase_pct": number from -80 to 500 (optional; default 0)
 "supplier_delay_days": integer from 0 to 180 (optional; default 0)
 "duration_days": integer from 1 to 180 (optional; default 30)
@@ -65,16 +70,18 @@ def _stock_facts(product):
     """Stock numbers for one product, read live from the database fields."""
     stock = int(product.current_stock or 0)
     reorder = int(product.reorder_level or 0)
-    demand = float(product.average_daily_demand or 0)
+    # Same demand estimate as the reorder and rescue plans, so all answers agree.
+    opt = calculate_inventory_optimization(product)
+    demand = opt.effective_daily_demand
     lead = int(product.supplier_lead_time_days or 0)
-    days = round(stock / demand, 1) if demand > 0 else None
+    days = opt.days_of_inventory_remaining
     return {
         "product_id": product.id,
         "sku": product.sku,
         "product_name": product.name,
         "current_stock": stock,
         "reorder_level": reorder,
-        "average_daily_demand": round(demand, 2),
+        "expected_daily_demand": round(demand, 2),
         "days_of_cover": days,
         "supplier_name": product.supplier.name if product.supplier_id else None,
         "lead_time_days": lead,
@@ -109,6 +116,10 @@ def answer(question, workspace=None):
     intent = validate_intent(parsed)
     intent_name = intent["intent"]
 
+    if intent_name == "rescue_plan":
+        product = resolve_product(intent["product"], workspace=workspace) if intent.get("product") else None
+        return build_rescue_plan(product=product, workspace=workspace)
+
     if intent_name == "stock_status":
         if intent.get("product"):
             product = resolve_product(intent["product"], workspace=workspace)
@@ -118,7 +129,7 @@ def answer(question, workspace=None):
                 "scope": f"{product.name} ({product.sku})",
                 **facts,
                 "explanation": _stock_sentence(facts),
-                "calculation_source": "SupplySage live inventory data (current stock, average daily demand, lead time)",
+                "calculation_source": "SupplySage live inventory data (current stock, expected daily demand, lead time)",
             }
 
         products = Product.objects.select_related("supplier")
