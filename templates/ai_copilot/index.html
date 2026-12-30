@@ -3,7 +3,7 @@
 {% block title %}AI Copilot{% endblock %}
 {% block page_title %}AI Copilot{% endblock %}
 {% block page_subtitle %}Ask about stock, suppliers, forecasts, risks and shipments{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'css/smart-chat.css' %}">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/smart-chat.css' %}"><link href="{% static 'css/sage.css' %}" rel="stylesheet">{% endblock %}
 
 {% block content %}
 <style>
@@ -131,6 +131,7 @@
   <div class="sc-undo" id="scUndo" role="status" hidden><span id="scUndoText"></span><button type="button" id="scUndoBtn">Undo</button></div>
 </div>
 {{ suggestions|json_script:"scSuggestions" }}
+{% include "includes/sage.html" %}
 {% endblock %}
 
 {% block extra_js %}
@@ -1169,4 +1170,5 @@
   autosize();
 })();
 </script>
+<script src="{% static 'js/sage.js' %}"></script>
 {% endblock %}

@@ -1,0 +1,282 @@
+/* SupplySage AI — Sage, the AI Copilot robot, and the live delivery routes.
+   Loaded only on the Copilot page. sage.js adds .sg-on; without it the page
+   looks like a plain chat. */
+.sc-wrap { --sg-ink: 8, 123, 73; }
+[data-bs-theme="dark"] .sc-wrap { --sg-ink: 84, 217, 155; }
+
+/* ---------- Places Sage can stand ---------- */
+.sg-on .sc-welcome { margin-top: 6px; }
+
+.sg-on .sc-welcome-avatar {
+  width: 176px;
+  height: 186px;
+  margin-bottom: 8px;
+  background: none;
+}
+
+.sg-stage {
+  flex: none;
+  height: 236px;
+  margin: 0 12px 12px;
+  border: 1px solid var(--brand-line);
+  border-radius: 16px;
+  background:
+    radial-gradient(150px 90px at 50% 96%, color-mix(in srgb, var(--brand) 26%, transparent), transparent 72%),
+    linear-gradient(180deg, color-mix(in srgb, var(--brand) 5%, var(--ss-surface)), color-mix(in srgb, var(--brand) 14%, var(--ss-surface)));
+}
+
+@media (max-height: 680px) { .sg-stage { height: 170px; } }
+@media (max-height: 560px), (max-width: 767.98px) { .sg-stage { display: none; } }
+
+.sg {
+  --ex: 0px;
+  --ey: 0px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  width: 180px;
+  height: 200px;
+  transform-origin: 0 0;
+  transition: transform 0.8s cubic-bezier(0.5, -0.12, 0.25, 1.12), opacity 0.25s;
+  cursor: pointer;
+}
+
+.sg.no-move { transition: opacity 0.2s; }
+.sg svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.sg.in-header { pointer-events: none; }
+.sg.in-header .sg-ring { display: none; }
+.app-content .sc-avatar.sg-hidden { background: none; }
+.sg-on .sc-header { position: relative; z-index: 5; }
+.sg-stage { transition: opacity 0.4s; }
+.sg-stage.is-empty { opacity: 0; }
+
+/* ---------- Moving parts ---------- */
+.sg g { transform-box: fill-box; }
+.sg-body { animation: sg-float 3.4s ease-in-out infinite; }
+.sg-orbit { transform-box: fill-box; animation: sg-dash 5s linear infinite; }
+.sg-leaf { transform-origin: 50% 100%; animation: sg-sway 3.8s ease-in-out infinite; transition: scale 0.5s cubic-bezier(0.3, 1.8, 0.5, 1); }
+.sg-flap { transition: transform 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.sg-flap-l { transform-origin: 0% 100%; }
+.sg-flap-r { transform-origin: 100% 100%; }
+.sg-eyes { translate: var(--ex) var(--ey); transition: translate 0.14s ease-out; }
+.sg-e { display: none; }
+.sg-e-open { display: block; transform-origin: 50% 50%; animation: sg-blink 4.6s infinite; }
+.sg-arm { transition: transform 0.4s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.sg-arm-l { transform-origin: 100% 0%; }
+.sg-arm-r { transform-origin: 0% 0%; }
+.sg-pack { opacity: 0; }
+.sg-light { animation: sg-light 1.8s ease-in-out infinite; }
+.sg-head { transform-origin: 50% 100%; transition: rotate 0.4s ease; }
+
+/* reading: leans towards what you type */
+.sg[data-mood="reading"] .sg-head { rotate: 5deg; }
+
+/* listening: the leaf works like an antenna */
+.sg[data-mood="listening"] .sg-leaf { animation: sg-antenna 0.5s ease-in-out infinite; }
+.sg[data-mood="listening"] .sg-arm-r { transform: rotate(-115deg); }
+
+/* thinking: the lid opens and Sage sorts parcels */
+.sg[data-mood="thinking"] .sg-e-open { display: none; }
+.sg[data-mood="thinking"] .sg-e-think { display: block; }
+.sg[data-mood="thinking"] .sg-scan { animation: sg-scan 0.9s ease-in-out infinite alternate; }
+.sg[data-mood="thinking"] .sg-flap-l { transform: rotate(-58deg); }
+.sg[data-mood="thinking"] .sg-flap-r { transform: rotate(58deg); }
+.sg[data-mood="thinking"] .sg-leaf { scale: 0.7; }
+.sg[data-mood="thinking"] .sg-pack { animation: sg-pack 1.5s ease-in-out infinite; }
+.sg[data-mood="thinking"] .sg-pack.p2 { animation-delay: 0.5s; }
+.sg[data-mood="thinking"] .sg-pack.p3 { animation-delay: 1s; }
+.sg[data-mood="thinking"] .sg-arm-l { animation: sg-work 0.5s ease-in-out infinite alternate; }
+.sg[data-mood="thinking"] .sg-arm-r { animation: sg-work 0.5s 0.25s ease-in-out infinite alternate-reverse; }
+.sg[data-mood="thinking"] .sg-orbit { animation-duration: 1s; }
+
+/* happy: waves, and the leaf grows */
+.sg[data-mood="happy"] .sg-e-open { display: none; }
+.sg[data-mood="happy"] .sg-e-happy { display: block; }
+.sg[data-mood="happy"] .sg-leaf { scale: 1.28; }
+.sg[data-mood="happy"] .sg-arm-r { animation: sg-wave 0.45s ease-in-out 5 alternate; }
+
+/* alert: the answer has a red label */
+.sg[data-mood="alert"] .sg-e-open { display: none; }
+.sg[data-mood="alert"] .sg-e-alert { display: block; }
+.sg[data-mood="alert"] .sg-light { fill: #f4565c; animation-duration: 0.5s; }
+.sg[data-mood="alert"] .sg-arm-l { transform: rotate(105deg); }
+.sg[data-mood="alert"] .sg-arm-r { transform: rotate(-105deg); }
+.sg[data-mood="alert"] .sg-head { animation: sg-shake 0.35s ease-in-out 3; }
+
+/* oops: the answer is an error */
+.sg[data-mood="oops"] .sg-e-open { display: none; }
+.sg[data-mood="oops"] .sg-e-oops { display: block; }
+.sg[data-mood="oops"] .sg-leaf { scale: 0.75; rotate: 24deg; }
+.sg[data-mood="oops"] .sg-head { rotate: -8deg; }
+
+.sg[data-mood="sleep"] .sg-e-open { display: none; }
+.sg[data-mood="sleep"] .sg-e-sleep { display: block; }
+.sg[data-mood="sleep"] .sg-head { rotate: 7deg; }
+.sg[data-mood="sleep"] .sg-body { animation-duration: 6s; }
+
+.sg-hop svg { animation: sg-hop 0.6s cubic-bezier(0.3, 0.7, 0.4, 1); }
+
+@keyframes sg-float { 50% { translate: 0 -6px; } }
+@keyframes sg-sway { 0%, 100% { rotate: -5deg; } 50% { rotate: 6deg; } }
+@keyframes sg-antenna { 0%, 100% { rotate: -16deg; scale: 1.1; } 50% { rotate: 16deg; scale: 1.2; } }
+@keyframes sg-dash { to { stroke-dashoffset: -96; } }
+@keyframes sg-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.08); } }
+@keyframes sg-light { 50% { opacity: 0.35; } }
+@keyframes sg-scan { from { transform: translateX(0); } to { transform: translateX(44px); } }
+@keyframes sg-pack {
+  0% { opacity: 0; transform: translate(0, 26px) rotate(0); }
+  18% { opacity: 1; }
+  50% { transform: translate(26px, -22px) rotate(140deg); }
+  82% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-6px, 26px) rotate(320deg); }
+}
+@keyframes sg-work { from { transform: rotate(0); } to { transform: rotate(-26deg); } }
+@keyframes sg-wave { from { transform: rotate(-95deg); } to { transform: rotate(-140deg); } }
+@keyframes sg-shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes sg-hop { 35% { transform: translateY(-34px) scale(0.98, 1.05); } 70% { transform: translateY(0) scale(1.07, 0.92); } }
+
+/* ---------- Parcels in the air ---------- */
+.sg-parcel {
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  z-index: 7;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, transparent 40%, rgba(255, 255, 255, 0.85) 40% 60%, transparent 60%) top / 100% 55% no-repeat, #e9a93f;
+  box-shadow: 0 6px 12px -4px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+/* ---------- Routes behind the messages ---------- */
+.sg-on .sc-main { position: relative; isolation: isolate; background: linear-gradient(180deg, color-mix(in srgb, var(--brand) 4%, var(--ss-bg)), color-mix(in srgb, var(--brand) 10%, var(--ss-bg))); }
+.sg-routes { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
+.app-content .sg-on .sc-messages { background: transparent; }
+
+/* The line under the header runs while Sage works */
+.sg-on .sc-header::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--brand), #e9a93f, transparent) 0 0 / 45% 100% no-repeat;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.sg-on[data-sage="thinking"] .sc-header::after { opacity: 1; animation: sg-run 1.1s linear infinite; }
+@keyframes sg-run { from { background-position: -80% 0; } to { background-position: 180% 0; } }
+
+/* ---------- Waiting: a small conveyor belt in place of the three dots ---------- */
+.app-content .sg-on .sc-typing {
+  position: relative;
+  display: block;
+  width: 156px;
+  height: 48px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.app-content .sg-on .sc-typing::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 9px 0;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--brand) 0 10px, var(--brand-line) 10px 16px);
+  animation: sg-belt 0.5s linear infinite;
+}
+
+.app-content .sg-on .sc-typing span {
+  position: absolute;
+  bottom: 13px;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, transparent 40%, rgba(255, 255, 255, 0.85) 40% 60%, transparent 60%) top / 100% 55% no-repeat, #e9a93f;
+  animation: sg-ride 2.1s linear infinite;
+}
+
+.app-content .sg-on .sc-typing span:nth-child(2) { background-color: #4b8ff0; animation-delay: -0.7s; }
+.app-content .sg-on .sc-typing span:nth-child(3) { background-color: #9b7be8; animation-delay: -1.4s; }
+
+@keyframes sg-belt { to { background-position: 16px 0; } }
+@keyframes sg-ride { from { transform: translateX(-24px); } to { transform: translateX(162px); } }
+
+/* ---------- Answers unpack, line by line ---------- */
+.sg-sent .sc-bubble { animation: sg-sent 0.35s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.sg-arrive .sc-bubble { transform-origin: 0 0; animation: sg-unpack 0.5s 0.38s cubic-bezier(0.25, 1.25, 0.4, 1) both; }
+.sg-arrive .sc-bubble > * { animation: sg-line 0.4s 0.7s ease-out both; }
+.sg-arrive .sc-bubble > :nth-child(2) { animation-delay: 0.78s; }
+.sg-arrive .sc-bubble > :nth-child(3) { animation-delay: 0.86s; }
+.sg-arrive .sc-bubble > :nth-child(4) { animation-delay: 0.94s; }
+.sg-arrive .sc-bubble > :nth-child(5) { animation-delay: 1.02s; }
+.sg-arrive .sc-bubble > :nth-child(n + 6) { animation-delay: 1.1s; }
+
+@keyframes sg-sent { from { transform: translateY(18px) scale(0.92); opacity: 0; } }
+@keyframes sg-unpack { from { transform: scale(0.12); border-radius: 40px; opacity: 0; } }
+@keyframes sg-line { from { opacity: 0; transform: translateY(8px); } }
+
+.sc-chip { transition: transform 0.2s, border-color 0.2s, background-color 0.2s; }
+
+@media (hover: hover) {
+  .app-content .sc-chip:hover { transform: translateY(-2px); }
+}
+
+/* Keeps passing parcels away from the words */
+.app-content .sg-on :is(.sc-welcome-title, .sc-welcome-text) {
+  --mist: color-mix(in srgb, var(--brand) 6%, var(--ss-bg));
+  border-radius: 12px;
+  background: var(--mist);
+  box-shadow: 0 0 12px 8px var(--mist);
+}
+
+@media (max-width: 767.98px) {
+  .sg-on .sc-welcome-avatar { width: 134px; height: 142px; margin-bottom: 4px; }
+  .sg-on .sc-header { gap: 8px; padding: 10px; }
+  .sg-on .sc-avatar.sg-hidden { width: 44px; height: 50px; }
+}
+
+/* ---------- Quick replies, comparisons, clear and undo ---------- */
+.app-content .sc-reply {
+  padding: 9px 15px;
+  border: 1px solid var(--brand);
+  background: var(--ss-surface);
+  color: var(--brand-strong);
+  font-weight: 600;
+  transition: background-color 0.18s, transform 0.18s;
+}
+
+.app-content .sc-reply:hover { background: var(--brand-soft); }
+.app-content .sc-reply:active { transform: scale(0.97); }
+
+.app-content .sc-versus :is(th, td) { border-color: var(--ss-border); }
+.app-content .sc-versus :is(thead th, tbody th) { color: var(--ss-text-muted); }
+.app-content .sc-versus td { color: var(--ss-text); }
+.app-content .sc-versus td:last-child { color: var(--brand-strong); }
+
+.app-content .sc-row-clear {
+  background: var(--ss-surface);
+  color: var(--ss-text-muted);
+}
+
+.app-content :is(.sc-row-clear, #scClearBtn):hover {
+  background: var(--ss-danger-bg);
+  color: var(--ss-danger-fg);
+}
+
+.app-content .sc-undo {
+  border-radius: 12px;
+  background: #102a20;
+  color: #ffffff;
+  box-shadow: var(--shadow-lg);
+}
+
+.app-content .sc-undo button { color: #7fe5b5; }
+
+@media (hover: none), (max-width: 767.98px) {
+  .app-content .sc-row-clear { width: 44px; height: 44px; right: 6px; bottom: 2px; background: transparent; }
+  .app-content .sc-reply { min-height: 44px; border-radius: 22px; }
+}

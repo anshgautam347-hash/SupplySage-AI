@@ -1,41 +1,67 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-bs-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1426">
+  <meta name="theme-color" content="#ffffff">
+  {% include "includes/theme_head.html" %}
   <title>SupplySage AI</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Manrope:wght@700;800&amp;display=swap" rel="stylesheet">
   <style>
-    body { min-height: 100vh; background: #0b1426; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #ffffff; }
+    :root {
+      color-scheme: light;
+      --bg: #f4f8f5; --text: #17251d; --muted: #56675d; --line: #dde8e1; --brand: #087b49; --brand-hover: #066a3f; --on-brand: #ffffff;
+      --surface: #ffffff; --glow: rgba(8, 123, 73, 0.16); --grid: rgba(16, 42, 32, 0.08); --base: rgba(16, 42, 32, 0.28); --risk: #d9484d; --amber: #e09a2b; --dot-line: #ffffff;
+    }
+    [data-bs-theme="dark"] {
+      color-scheme: dark;
+      --bg: #101c19; --text: #f1f7f3; --muted: #a9bcb1; --line: #2b4035; --brand: #54d99b; --brand-hover: #74e2ae; --on-brand: #0b1a13;
+      --surface: #192922; --glow: rgba(84, 217, 155, 0.17); --grid: rgba(255, 255, 255, 0.07); --base: rgba(255, 255, 255, 0.28); --risk: #f4878b; --amber: #eaaa4a; --dot-line: #101c19;
+    }
+    body { min-height: 100vh; background: var(--bg); font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--text); }
     .landing-wrap { position: relative; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; overflow: hidden; }
-    .landing-wrap::before { content: ""; position: absolute; top: -160px; left: 50%; width: 1100px; height: 620px; transform: translateX(-50%); background: radial-gradient(ellipse at center, rgba(40, 100, 232, 0.34) 0%, rgba(16, 168, 138, 0.12) 45%, transparent 72%); pointer-events: none; }
+    .landing-wrap::before { content: ""; position: absolute; top: -180px; left: 50%; width: 1100px; height: 660px; transform: translateX(-50%); background: radial-gradient(ellipse at center, var(--glow) 0%, transparent 70%); pointer-events: none; }
     .landing-top, .landing-main, .landing-foot { position: relative; }
-    .landing-top { padding: 22px clamp(20px, 5vw, 56px); display: flex; align-items: center; justify-content: space-between; }
-    .landing-brand, .landing-brand:hover { display: flex; align-items: center; gap: 12px; font-family: "Manrope", sans-serif; font-weight: 800; font-size: 1.12rem; letter-spacing: -0.02em; color: #ffffff; text-decoration: none; }
+    .landing-top { padding: 20px clamp(20px, 5vw, 56px); display: flex; align-items: center; justify-content: space-between; }
+    .landing-brand, .landing-brand:hover { display: flex; align-items: center; gap: 12px; font-family: "Manrope", sans-serif; font-weight: 800; font-size: 1.12rem; letter-spacing: -0.02em; color: var(--text); text-decoration: none; }
     .landing-brand img { width: 42px; height: 42px; border-radius: 50%; }
+    .header-btn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 17px; transition: border-color 0.18s, color 0.18s; }
+    .header-btn:hover { border-color: var(--brand); color: var(--brand); }
+    .theme-btn .bi-sun, [data-bs-theme="dark"] .theme-btn .bi-moon-stars { display: none; }
+    [data-bs-theme="dark"] .theme-btn .bi-sun { display: inline-block; }
+    a:focus-visible, .btn:focus-visible, .header-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; box-shadow: none; }
     .landing-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px 22px 40px; }
     .landing-visual { display: block; width: 100%; max-width: 460px; height: auto; margin: 0 auto 30px; }
-    .landing-title { max-width: 820px; margin-bottom: 18px; font-family: "Manrope", sans-serif; font-size: clamp(2.15rem, 5.4vw, 3.75rem); font-weight: 800; line-height: 1.09; letter-spacing: -0.038em; color: #ffffff; text-wrap: balance; }
-    .landing-sub { max-width: 600px; margin: 0 auto 32px; font-size: clamp(1rem, 1.6vw, 1.17rem); line-height: 1.55; color: #a9bbd6; text-wrap: balance; }
+    .landing-title { max-width: 820px; margin-bottom: 18px; font-family: "Manrope", sans-serif; font-size: clamp(2.15rem, 5.4vw, 3.75rem); font-weight: 800; line-height: 1.09; letter-spacing: -0.038em; color: var(--text); text-wrap: balance; }
+    .landing-sub { max-width: 600px; margin: 0 auto 32px; font-size: clamp(1rem, 1.6vw, 1.17rem); line-height: 1.55; color: var(--muted); text-wrap: balance; }
     .landing-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-    .landing-actions .btn { min-width: 170px; min-height: 50px; padding: 0 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; font-size: 1rem; font-weight: 600; }
-    .landing-actions .btn-primary { background: #2864e8; border-color: #2864e8; color: #ffffff; box-shadow: 0 10px 26px -8px rgba(40, 100, 232, 0.75); }
-    .landing-actions .btn-primary:hover { background: #3978f6; border-color: #3978f6; }
-    .landing-actions .btn-outline-secondary { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.2); color: #ffffff; }
-    .landing-actions .btn-outline-secondary:hover { background: rgba(255, 255, 255, 0.15); }
-    .landing-foot { padding: 18px 20px 24px; border-top: 1px solid rgba(255, 255, 255, 0.07); text-align: center; font-size: 0.82rem; color: #8ca0c0; }
-    .lv-stock { stroke-dasharray: 100; animation: lv-draw 1.3s ease-out both; }
+    .landing-actions .btn { min-width: 170px; min-height: 50px; padding: 0 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; font-size: 1rem; font-weight: 600; transition: background-color 0.18s, border-color 0.18s, transform 0.18s; }
+    .landing-actions .btn:active { transform: translateY(1px); }
+    .landing-actions .btn-primary, .landing-actions .btn-primary:active { background: var(--brand); border-color: var(--brand); color: var(--on-brand); box-shadow: 0 14px 28px -14px var(--brand); }
+    .landing-actions .btn-primary:hover { background: var(--brand-hover); border-color: var(--brand-hover); color: var(--on-brand); }
+    .landing-actions .btn-outline-secondary, .landing-actions .btn-outline-secondary:active { background: var(--surface); border-color: var(--line); color: var(--text); }
+    .landing-actions .btn-outline-secondary:hover { background: var(--surface); border-color: var(--brand); color: var(--brand); }
+    .landing-foot { padding: 18px 20px 24px; border-top: 1px solid var(--line); text-align: center; font-size: 0.82rem; color: var(--muted); }
+    .lv-grid { stroke: var(--grid); }
+    .lv-base { stroke: var(--base); }
+    .lv-level { stroke: var(--amber); stroke-opacity: 0.8; }
+    .lv-stock { stroke: var(--brand); stroke-dasharray: 100; animation: lv-draw 1.3s ease-out both; }
+    .lv-fill stop { stop-color: var(--brand); }
+    .lv-fall { stroke: var(--risk); }
     .lv-ahead, .lv-end { animation: lv-show 0.5s 1.2s ease-out both; }
-    .lv-dot { animation: lv-show 0.3s 1s ease-out both; }
-    .lv-ring { transform-box: fill-box; transform-origin: center; animation: lv-ring 2.2s 1.3s ease-out infinite both; }
+    .lv-end { fill: var(--bg); stroke: var(--risk); }
+    .lv-dot { fill: var(--amber); stroke: var(--dot-line); animation: lv-show 0.3s 1s ease-out both; }
+    .lv-ring { stroke: var(--amber); transform-box: fill-box; transform-origin: center; animation: lv-ring 2.2s 1.3s ease-out 3 both; }
     @keyframes lv-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
     @keyframes lv-show { from { opacity: 0; } }
     @keyframes lv-ring { from { transform: scale(0.5); opacity: 0.9; } to { transform: scale(2.1); opacity: 0; } }
+    @view-transition { navigation: auto; }
+    ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.2s; }
     @media (max-width: 575.98px) {
       .landing-actions { width: 100%; max-width: 420px; flex-direction: column; }
       .landing-actions .btn { width: 100%; min-height: 54px; }
@@ -51,28 +77,29 @@
       <img src="{% static 'img/logo.svg' %}" alt="AKATSUKI X SupplySage logo">
       SupplySage AI
     </a>
+    {% include "includes/theme_button.html" %}
   </header>
 
   <main class="landing-main">
     <!-- Decorative: stock falls, the warning comes before it reaches zero -->
     <svg class="landing-visual" viewBox="0 0 360 200" fill="none" aria-hidden="true">
       <defs>
-        <linearGradient id="lvFill" x1="0" y1="20" x2="0" y2="180" gradientUnits="userSpaceOnUse">
-          <stop stop-color="#2CC2A4" stop-opacity="0.38"/><stop offset="1" stop-color="#2CC2A4" stop-opacity="0"/>
+        <linearGradient id="lvFill" class="lv-fill" x1="0" y1="20" x2="0" y2="180" gradientUnits="userSpaceOnUse">
+          <stop stop-opacity="0.3"/><stop offset="1" stop-opacity="0"/>
         </linearGradient>
       </defs>
-      <path d="M8 60H352M8 100H352M8 140H352" stroke="#fff" stroke-opacity="0.07"/>
-      <path d="M8 180H352" stroke="#fff" stroke-opacity="0.28"/>
+      <path class="lv-grid" d="M8 60H352M8 100H352M8 140H352"/>
+      <path class="lv-base" d="M8 180H352"/>
       <path class="lv-ahead" d="M8 32C50 34 62 58 98 60S150 84 178 92S206 112 222 118V180H8Z" fill="url(#lvFill)"/>
-      <path d="M8 118H352" stroke="#F59E0B" stroke-opacity="0.75" stroke-width="1.5" stroke-dasharray="3 6"/>
-      <path class="lv-stock" pathLength="100" d="M8 32C50 34 62 58 98 60S150 84 178 92S206 112 222 118" stroke="#5EEAD4" stroke-width="4" stroke-linecap="round"/>
-      <path class="lv-ahead" d="M222 118C252 130 268 152 318 180" stroke="#f87171" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 9"/>
-      <circle class="lv-end" cx="318" cy="180" r="5" fill="#0B1426" stroke="#f87171" stroke-width="2.5"/>
-      <circle class="lv-ring" cx="222" cy="118" r="13" stroke="#F59E0B" stroke-width="2"/>
-      <circle class="lv-dot" cx="222" cy="118" r="8" fill="#F59E0B" stroke="#fff" stroke-width="3"/>
+      <path class="lv-level" d="M8 118H352" stroke-width="1.5" stroke-dasharray="3 6"/>
+      <path class="lv-stock" pathLength="100" d="M8 32C50 34 62 58 98 60S150 84 178 92S206 112 222 118" stroke-width="4" stroke-linecap="round"/>
+      <path class="lv-ahead lv-fall" d="M222 118C252 130 268 152 318 180" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 9"/>
+      <circle class="lv-end" cx="318" cy="180" r="5" stroke-width="2.5"/>
+      <circle class="lv-ring" cx="222" cy="118" r="13" stroke-width="2"/>
+      <circle class="lv-dot" cx="222" cy="118" r="8" stroke-width="3"/>
     </svg>
     <h1 class="landing-title">Know when stock runs out, before it does.</h1>
-    <p class="landing-sub">Ask in English or Marathi, by typing or by voice, and get the answer in seconds.</p>
+    <p class="landing-sub">Ask in plain words and get the answer in seconds, on the web or on WhatsApp.</p>
 
     <div class="landing-actions">
       <a href="{% url 'demo' %}" class="btn btn-primary">Try Demo</a>
@@ -83,5 +110,6 @@
   <footer class="landing-foot">Team AKATSUKI X · Hackathon '27</footer>
 
 </div>
+<script src="{% static 'js/theme.js' %}"></script>
 </body>
 </html>

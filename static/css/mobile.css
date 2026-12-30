@@ -1,8 +1,8 @@
-/* SupplySage AI — phone and tablet layout.
+/* SupplySage AI — phone and tablet layout (premium.css loads after this).
    Everything sits inside max-width queries, so the desktop view does not change.
      991px and below: top bar, account menu, page actions, side menu
      767px and below: filters, forms, chat, and card tables
-                      (cards are used in Procurement and Logistics only) */
+                      (tables that do not fit a phone become cards) */
 
 .filter-toggle,
 .action-label {
@@ -11,80 +11,11 @@
 
 .btn-navy,
 .btn-navy:hover {
-  color: #ffffff;
-}
-
-/* On desktop these wrappers only group markup */
-.topbar-row,
-.topbar-page-actions {
-  display: contents;
+  color: var(--on-brand);
 }
 
 /* ================= Tablets and phones ================= */
 @media (max-width: 991.98px) {
-  /* The header box is dropped so the title row can stick on its own
-     while the page's action buttons scroll away with the content. */
-  .app-topbar {
-    display: contents;
-  }
-
-  .topbar-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    position: sticky;
-    top: 0;
-    z-index: 30;
-    min-height: 56px;
-    padding: 6px 14px;
-    padding-top: calc(6px + env(safe-area-inset-top));
-    background: rgba(255, 255, 255, 0.94);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border-bottom: 1px solid var(--ss-border);
-  }
-
-  .topbar-lead {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .topbar-lead > div {
-    min-width: 0;
-  }
-
-  .topbar-row h1 {
-    font-size: 17px;
-    line-height: 1.25;
-    max-width: none;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--ss-text);
-  }
-
-  .app-main .topbar-row .topbar-icon-btn {
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: 0;
-    border-radius: 12px;
-    background: transparent;
-    color: var(--ss-text);
-    font-size: 22px;
-  }
-
-  .app-main .topbar-row .topbar-icon-btn:active,
-  .app-main .topbar-row .topbar-icon-btn.show {
-    background: var(--ss-primary-soft);
-    color: var(--ss-primary);
-  }
-
   .topbar-avatar {
     width: 34px;
     height: 34px;
@@ -104,7 +35,7 @@
     padding: 6px;
     border: 1px solid var(--ss-border);
     border-radius: 14px;
-    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+    box-shadow: 0 16px 40px rgba(var(--shade), 0.18);
   }
 
   .account-menu-head {
@@ -128,36 +59,9 @@
     font-size: 17px;
   }
 
-  /* Page buttons (Add Product, Import...) get their own row under the title */
-  .topbar-actions > :not(.topbar-page-actions) {
-    display: none !important;
-  }
-
-  .topbar-actions {
-    display: block !important;
-  }
-
-  .topbar-page-actions {
-    display: flex;
-    gap: 8px;
-    padding: 0 14px;
-  }
-
-  .topbar-page-actions > * {
-    flex: 1 1 0;
-    min-width: 0;
-    margin-top: 12px !important;
-  }
-
-  .topbar-page-actions .btn {
-    width: 100%;
-    justify-content: center;
-  }
-
-  /* Side menu: the original teal and purple panel, same as on laptop */
+  /* Side menu */
   #mobileSidebar {
     width: min(300px, 84vw) !important;
-    background: linear-gradient(180deg, #0b1f3a 0%, #1e1b4b 60%, #3b0764 100%) !important;
   }
 
   #mobileSidebar .offcanvas-header {
@@ -195,7 +99,6 @@
 
   #mobileSidebar .sidebar-section-label {
     font-size: 11px;
-    color: #a5b4cb;
   }
 
   #mobileSidebar .sidebar-nav .nav-link {
@@ -229,10 +132,6 @@
   .app-content {
     padding: 12px;
     padding-bottom: calc(24px + env(safe-area-inset-bottom));
-  }
-
-  .topbar-page-actions {
-    padding: 0 12px;
   }
 
   /* ---------- Buttons and fields: easy to tap ---------- */
@@ -323,7 +222,6 @@
   .kpi-label {
     font-size: 11px;
     letter-spacing: 0.02em;
-    color: #4f46e5;
   }
 
   .kpi-meta,
@@ -369,7 +267,7 @@
     gap: 6px;
   }
 
-  /* ---------- Card tables (Procurement and Logistics only) ---------- */
+  /* ---------- Card tables ---------- */
   .table-cards,
   .table-cards > tbody {
     display: block;
@@ -593,34 +491,13 @@
   :root {
     --ssm-radius: 16px;
     --ssm-radius-control: 12px;
-    --ssm-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 16px -8px rgba(15, 23, 42, 0.1);
-    --ssm-brand: linear-gradient(135deg, #0b1f3a 0%, #1e1b4b 60%, #3b0764 100%);
+    --ssm-shadow: 0 1px 2px rgba(var(--shade), 0.04), 0 6px 16px -8px rgba(var(--shade), 0.1);
     --ssm-gap: 14px;
   }
 
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     font-feature-settings: "cv11", "ss03";
-  }
-
-  /* ---------- Top bar ---------- */
-  .topbar-row {
-    background: #ffffff;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
-  .app-topbar h1 {
-    background: none;
-    color: var(--ss-text);
-    font-size: 17px;
-    line-height: 1.2;
-    letter-spacing: -0.015em;
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
   }
 
   .topbar-avatar {
@@ -644,7 +521,7 @@
   .filter-bar,
   .surface-card,
   .app-content .kpi-card {
-    background: #ffffff !important;
+    background: var(--ss-surface) !important;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     border: 1px solid var(--ss-border) !important;
@@ -705,10 +582,6 @@
     padding-bottom: calc(32px + env(safe-area-inset-bottom));
   }
 
-  .topbar-page-actions {
-    padding: 0 var(--ssm-gap);
-  }
-
   /* ---------- Buttons and fields ---------- */
   .app-main .btn:where(:not(.table *)) {
     border-radius: var(--ssm-radius-control);
@@ -721,11 +594,11 @@
   }
 
   .app-main .btn-primary-ss {
-    box-shadow: 0 1px 2px rgba(29, 78, 216, 0.25);
+    box-shadow: 0 1px 2px rgba(var(--shade), 0.12);
   }
 
   .app-main .btn-outline-secondary {
-    background: #ffffff;
+    background: var(--ss-surface);
     border-color: var(--ss-border-strong);
     color: var(--ss-text);
   }
@@ -737,13 +610,13 @@
   .app-main .btn-check:checked + .btn {
     background: var(--ss-primary);
     border-color: var(--ss-primary);
-    color: #ffffff;
+    color: var(--on-brand);
   }
 
   .app-main .form-control,
   .app-main .form-select {
     min-height: 48px;
-    background-color: #ffffff;
+    background-color: var(--ss-surface);
     border-color: var(--ss-border-strong);
     border-radius: var(--ssm-radius-control);
   }
@@ -751,7 +624,7 @@
   .app-main .form-control:focus,
   .app-main .form-select:focus {
     border-color: var(--ss-primary);
-    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 20%, transparent);
   }
 
   .app-main .form-label {
@@ -822,94 +695,6 @@
     margin-top: 5px;
     font-size: 12px;
     line-height: 1.4;
-  }
-
-  /* Dashboard only (the one page that uses .kpi-head): stock value leads,
-     then the two warning cards, then the three plain counts. */
-  .row:has(> div > .kpi-card > .kpi-head) > div:nth-child(6) {
-    order: -2;
-    flex: 0 0 100%;
-    width: 100%;
-  }
-
-  .row:has(> div > .kpi-card > .kpi-head) > div:nth-child(3),
-  .row:has(> div > .kpi-card > .kpi-head) > div:nth-child(4) {
-    order: -1;
-  }
-
-  .row:has(> div > .kpi-card > .kpi-head) > div:nth-child(1),
-  .row:has(> div > .kpi-card > .kpi-head) > div:nth-child(2),
-  .row:has(> div > .kpi-card > .kpi-head) > div:nth-child(5) {
-    flex: 0 0 33.3333%;
-    width: 33.3333%;
-  }
-
-  .row > div:nth-child(1) > .kpi-card > .kpi-head > .kpi-icon,
-  .row > div:nth-child(2) > .kpi-card > .kpi-head > .kpi-icon,
-  .row > div:nth-child(5) > .kpi-card > .kpi-head > .kpi-icon {
-    display: none;
-  }
-
-  .row > div:nth-child(1) > .kpi-card:has(> .kpi-head),
-  .row > div:nth-child(2) > .kpi-card:has(> .kpi-head),
-  .row > div:nth-child(5) > .kpi-card:has(> .kpi-head) {
-    padding: 12px;
-  }
-
-  .row > div:nth-child(1) > .kpi-card > .kpi-head > .kpi-label,
-  .row > div:nth-child(2) > .kpi-card > .kpi-head > .kpi-label,
-  .row > div:nth-child(5) > .kpi-card > .kpi-head > .kpi-label {
-    font-size: 12px;
-  }
-
-  .row > div:nth-child(3) > .kpi-card:has(> .kpi-head > .kpi-icon):has(> .text-warning) {
-    background: var(--ss-warning-bg) !important;
-    border-color: var(--ss-warning-border) !important;
-  }
-
-  .row > div:nth-child(4) > .kpi-card:has(> .kpi-head > .kpi-icon):has(> .text-danger) {
-    background: var(--ss-danger-bg) !important;
-    border-color: var(--ss-danger-border) !important;
-  }
-
-  .row > div:nth-child(3) > .kpi-card:has(> .text-warning) > .kpi-head > .kpi-icon {
-    background: #ffffff;
-    color: var(--ss-warning-fg);
-  }
-
-  .row > div:nth-child(4) > .kpi-card:has(> .text-danger) > .kpi-head > .kpi-icon {
-    background: #ffffff;
-    color: var(--ss-danger-fg);
-  }
-
-  .row > div:nth-child(6) > .kpi-card:has(> .kpi-head) {
-    padding: 20px;
-    background: var(--ssm-brand) !important;
-    border: 0 !important;
-    box-shadow: 0 12px 24px -14px rgba(30, 27, 75, 0.6);
-  }
-
-  .row > div:nth-child(6) > .kpi-card > .kpi-head > .kpi-label {
-    color: #cbd5e1;
-    font-size: 14px;
-  }
-
-  .row > div:nth-child(6) > .kpi-card:has(> .kpi-head) > .kpi-value {
-    color: #ffffff;
-    font-size: 34px;
-  }
-
-  .row > div:nth-child(6) > .kpi-card:has(> .kpi-head) > .kpi-meta {
-    color: #cbd5e1;
-    font-size: 13px;
-  }
-
-  .row > div:nth-child(6) > .kpi-card > .kpi-head > .kpi-icon {
-    width: 38px;
-    height: 38px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.14);
-    color: #ffffff;
   }
 
   /* Dashboard: products needing attention come before the charts */
@@ -1015,7 +800,7 @@
     z-index: 2;
     max-width: 158px;
     white-space: normal;
-    background-color: #ffffff;
+    background-color: var(--ss-surface);
   }
 
   .app-content .is-wide .data-table:not(.table-cards) tbody td:first-child:has(a, .cell-primary) {
@@ -1028,7 +813,7 @@
 
   .app-content .is-wide.is-scrolled .data-table:not(.table-cards) thead th:first-child,
   .app-content .is-wide.is-scrolled .data-table:not(.table-cards) tbody td:first-child {
-    box-shadow: 1px 0 0 var(--ss-border), 8px 0 12px -8px rgba(15, 23, 42, 0.14);
+    box-shadow: 1px 0 0 var(--ss-border), 8px 0 12px -8px rgba(var(--shade), 0.14);
   }
 
   .table-responsive.is-wide {
@@ -1045,7 +830,7 @@
     mask-image: linear-gradient(to right, #000 calc(100% - 40px), rgba(0, 0, 0, 0.12));
   }
 
-  /* ---------- Procurement, Replenishment, Logistics: separate cards ---------- */
+  /* ---------- Card tables: separate cards ---------- */
   .panel:has(.table-cards) {
     background: transparent !important;
     border: 0 !important;
@@ -1072,7 +857,7 @@
   .table-cards > tbody > tr:last-child {
     gap: 14px;
     padding: 16px;
-    background: #ffffff;
+    background: var(--ss-surface);
     border: 1px solid var(--ss-border);
     border-radius: var(--ssm-radius);
     box-shadow: var(--ssm-shadow);
@@ -1168,9 +953,9 @@
     margin: 0;
     padding: 10px 12px calc(18px + env(safe-area-inset-bottom));
     overflow-y: auto;
-    background: #ffffff;
+    background: var(--ss-surface);
     border-radius: 22px 22px 0 0;
-    box-shadow: 0 0 0 100vmax rgba(15, 23, 42, 0.5);
+    box-shadow: 0 0 0 100vmax rgba(var(--shade), 0.5);
     animation: ssm-sheet 0.18s ease-out;
   }
 
@@ -1203,7 +988,7 @@
   }
 
   .suggestion-chip {
-    background: #ffffff;
+    background: var(--ss-surface);
     border: 1px solid var(--ss-border-strong);
     color: var(--ss-text);
     font-weight: 500;
