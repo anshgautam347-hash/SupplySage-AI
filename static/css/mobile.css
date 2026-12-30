@@ -154,7 +154,7 @@
     justify-content: center;
   }
 
-  /* Side menu: same dark gradient as the desktop sidebar */
+  /* Side menu: the original teal and purple panel, same as on laptop */
   #mobileSidebar {
     width: min(300px, 84vw) !important;
     background: linear-gradient(180deg, #0b1f3a 0%, #1e1b4b 60%, #3b0764 100%) !important;
@@ -637,30 +637,6 @@
 
   .account-menu .dropdown-item.text-danger i {
     color: inherit;
-  }
-
-  /* ---------- Side menu: calm version of the brand gradient ---------- */
-  #mobileSidebar .sidebar-brand-title {
-    background: none;
-    color: #ffffff !important;
-    animation: none;
-  }
-
-  #mobileSidebar .sidebar-brand-badge,
-  #mobileSidebar .sidebar-brand-logo {
-    animation: none;
-    box-shadow: none;
-    filter: none;
-  }
-
-  #mobileSidebar .sidebar-nav .nav-link:hover {
-    transform: none;
-  }
-
-  #mobileSidebar .sidebar-nav .nav-link.active {
-    background: rgba(255, 255, 255, 0.15) !important;
-    box-shadow: none;
-    font-weight: 600;
   }
 
   /* ---------- Cards: solid white, no glass, no glow ---------- */
