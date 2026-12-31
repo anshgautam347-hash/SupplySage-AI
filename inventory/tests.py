@@ -483,7 +483,7 @@ class InventoryImportOnboardingAndStockOpsTests(TestCase):
         self.assertContains(post_resp, "GEMINI_API_KEY")
 
     @override_settings(GEMINI_API_KEY="test-key-not-real")
-    @patch("inventory.importers.ask_gemini_media")
+    @patch("inventory.importers.ask_gemini")
     def test_image_table_extraction_preview_and_commit_reuses_json(self, mock_vision):
         png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRfake"
         mock_vision.return_value = json.dumps({

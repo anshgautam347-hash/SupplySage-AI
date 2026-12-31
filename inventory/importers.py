@@ -28,7 +28,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from ai_copilot.gemini_client import ask_gemini_media
+from ai_copilot.gemini_client import ask_gemini
 from forecasting.models import DemandRecord
 from suppliers.models import Supplier
 
@@ -587,7 +587,7 @@ def _read_image_rows(raw_bytes: bytes, mime_type: str) -> tuple[List[str], List[
         )
 
     try:
-        reply_text = ask_gemini_media(_IMAGE_EXTRACTION_PROMPT, raw_bytes, mime_type)
+        reply_text = ask_gemini(_IMAGE_EXTRACTION_PROMPT, image=(raw_bytes, mime_type))
     except RuntimeError as exc:
         raise ValueError(f"Could not analyze image for table data: {exc}") from exc
 
