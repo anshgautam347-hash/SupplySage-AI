@@ -181,6 +181,7 @@ Check the corresponding Django views and API modules for the exact request and r
 
 ## Future Development Roadmap
 
+<<<<<<< HEAD
 - Advanced demand forecasting models.
 - Multi-warehouse inventory management.
 - Cost-aware procurement optimization.
@@ -191,3 +192,8 @@ Check the corresponding Django views and API modules for the exact request and r
 ## Project Goal
 
 SupplySage AI aims to make supply chain decisions more proactive, explainable, and data-driven by bringing inventory visibility, demand forecasting, supplier risk analysis, disruption simulation, and AI-assisted decision support into one platform.
+=======
+- Advanced time-series models (e.g., gradient boosting, SARIMAX)
+- Cost-aware multi-echelon procurement optimization
+- PostgreSQL production database configuration and JWT API auth
+>>>>>>> fbbd0a36af29e6e37c97ccf88608ef834bb32171

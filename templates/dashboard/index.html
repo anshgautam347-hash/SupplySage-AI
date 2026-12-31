@@ -14,7 +14,7 @@
 {% block page_subtitle %}Live inventory posture, demand trends, prioritized risk alerts, and operational activity{% endblock %}
 
 {% block page_actions %}
-  <a href="{% url 'inventory:create' %}" class="btn btn-primary-ss btn-sm d-none d-md-inline-flex align-items-center gap-1">
+  <a href="{% url 'inventory:create' %}" class="btn btn-primary-ss btn-sm d-inline-flex align-items-center gap-1 stays-in-header" title="Add Product" aria-label="Add Product">
     <i class="bi bi-plus-lg"></i><span>Add Product</span>
   </a>
 {% endblock %}

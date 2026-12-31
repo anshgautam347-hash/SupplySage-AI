@@ -3,7 +3,7 @@
 {% block title %}AI Copilot{% endblock %}
 {% block page_title %}AI Copilot{% endblock %}
 {% block page_subtitle %}Ask about stock, suppliers, forecasts, risks and shipments{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'css/smart-chat.css' %}">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/smart-chat.css' %}"><link href="{% static 'css/sage.css' %}" rel="stylesheet">{% endblock %}
 
 {% block content %}
 <style>
@@ -20,6 +20,18 @@
   .sc-data .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .sc-data th.num { text-align: right; }
   .sc-data .code { white-space: nowrap; color: #54656f; }
+  .sc-data td, .sc-data th { overflow-wrap: normal; }
+  .sc-data-wrap { container-type: inline-size; }
+  /* Narrow bubble: show each record as a small card so nothing is cut off. */
+  @container (max-width: 640px) {
+    .sc-data thead { display: none; }
+    .sc-data, .sc-data tbody { display: block; }
+    .sc-data tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; border: 1px solid #e9edef; border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+    .sc-data td, .sc-data .num { display: block; border: 0; padding: 0; text-align: left; white-space: normal; }
+    .sc-data td::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 400; color: #667781; }
+    .sc-data td:first-child { grid-column: 1 / -1; font-size: 14px; font-weight: 600; }
+    .sc-data td:first-child::before { display: none; }
+  }
   .sc-muted { color: #8696a0; }
   .sc-pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
   .sc-pill.red { background: #fde2e1; color: #b42318; }
@@ -31,6 +43,40 @@
   .sc-kv-row span:last-child { color: #111b21; text-align: right; font-variant-numeric: tabular-nums; }
   .sc-list-title { font-size: 12.5px; font-weight: 600; color: #667781; margin: 8px 0 2px; }
   .sc-ul { margin: 0 0 4px; padding-left: 18px; font-size: 13px; line-height: 18px; }
+  .sc-stats { display: flex; gap: 8px; margin: 4px 0 8px; }
+  .sc-stat { flex: 1; min-width: 0; background: #f0f2f5; border-radius: 8px; padding: 8px 10px; }
+  .sc-stat b { display: block; font-size: 16px; color: #111b21; }
+  .sc-stat span { font-size: 12px; color: #54656f; }
+  .sc-list li { position: relative; }
+  .sc-row-clear { position: absolute; right: 10px; bottom: 6px; width: 34px; height: 34px; border: 0; border-radius: 50%;
+    background: #fff; color: #54656f; font-size: 15px; opacity: 0; cursor: pointer; }
+  .sc-list li:hover .sc-row-clear, .sc-row-clear:focus-visible { opacity: 1; }
+  .sc-list li.can-clear .sc-item-row:last-child { padding-right: 34px; }
+  .sc-row-clear:hover, #scClearBtn:hover { background: #fde2e1; color: #b42318; }
+  .sc-undo { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 15; display: flex; align-items: center;
+    gap: 16px; padding: 10px 16px; border-radius: 8px; background: #111b21; color: #fff; font-size: 14px; white-space: nowrap; }
+  .sc-undo button { border: 0; background: none; color: #53e0b4; font-weight: 600; padding: 4px; cursor: pointer; }
+  .sc-undo[hidden], #scClearBtn[hidden] { display: none; }
+  @media (hover: none), (max-width: 767.98px) { .sc-row-clear { opacity: 1; background: transparent; } }
+  .sc-mic.listening { animation: sc-pulse 1.2s infinite; }
+  @keyframes sc-pulse { 0% { box-shadow: 0 0 0 0 rgba(180, 35, 24, .35); } 100% { box-shadow: 0 0 0 12px rgba(180, 35, 24, 0); } }
+  @media (prefers-reduced-motion: reduce) { .sc-mic.listening { animation: none; } }
+  .sc-head-name, .sc-head-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* On phones the back arrow already opens the list, which has its own search box. */
+  @media (max-width: 767.98px) { #scSearchBtn { display: none; } .sc-header { gap: 6px; padding: 8px 10px; } .sc-head-name { font-size: 15px; } }
+  .sc-replies { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+  .sc-reply { border: 1px solid #00a884; border-radius: 18px; background: #fff; color: #00705a; font-size: 13.5px; padding: 8px 14px; text-align: left; cursor: pointer; }
+  .sc-reply:hover { background: #f3fcf7; }
+  .sc-versus { width: 100%; border-collapse: collapse; font-size: 13px; margin: 4px 0 8px; }
+  .sc-versus th, .sc-versus td { padding: 8px 6px; border-bottom: 1px solid #f0f2f5; text-align: right; font-variant-numeric: tabular-nums; }
+  .sc-versus th, .sc-versus td { overflow-wrap: normal; }
+  .sc-versus td, .sc-versus thead th { white-space: nowrap; }
+  .sc-versus thead th { font-size: 12px; font-weight: 600; color: #54656f; }
+  .sc-versus tbody th { text-align: left; font-weight: 400; color: #54656f; padding-left: 0; }
+  .sc-versus td:last-child { font-weight: 700; color: #111b21; }
+  .sc-option { border: 1px solid #e9edef; border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 13px; line-height: 19px; }
+  .sc-option.best { border-color: #00a884; background: #f3fcf7; }
+  .sc-option-name { font-weight: 600; }
   .sc-foot { font-size: 11px; color: #8696a0; margin-top: 8px; line-height: 15px; }
 </style>
 
@@ -60,12 +106,13 @@
         <div class="sc-head-name">SupplySage AI Assistant</div>
         <div class="sc-head-status" id="scStatus"></div>
       </div>
+      <button type="button" class="sc-icon-btn" id="scClearBtn" title="Clear this chat" aria-label="Clear this chat" hidden><i class="bi bi-trash3"></i></button>
       <button type="button" class="sc-icon-btn" id="scSearchBtn" aria-label="Search chats"><i class="bi bi-search"></i></button>
       <div class="sc-menu">
         <button type="button" class="sc-icon-btn" id="scMenuBtn" aria-label="Menu"><i class="bi bi-three-dots-vertical"></i></button>
         <div class="sc-menu-pop" id="scMenuPop">
           <button type="button" id="scNewChat">New chat</button>
-          <button type="button" id="scClearChat">Clear this chat</button>
+          <button type="button" id="scClearAll">Clear all chats</button>
         </div>
       </div>
     </header>
@@ -81,11 +128,14 @@
       <button type="submit" class="sc-send" id="scSend" aria-label="Send" {% if not user.is_authenticated %}disabled{% endif %}><i class="bi bi-send-fill"></i></button>
     </form>
   </section>
+  <div class="sc-undo" id="scUndo" role="status" hidden><span id="scUndoText"></span><button type="button" id="scUndoBtn">Undo</button></div>
 </div>
 {{ suggestions|json_script:"scSuggestions" }}
+{% include "includes/sage.html" %}
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/copilot-marathi.js' %}"></script>
 <script>
 (function () {
   "use strict";
@@ -110,9 +160,12 @@
   var loginUrl = wrap.getAttribute("data-login");
   var locked = wrap.getAttribute("data-locked") === "1";
   var hasGemini = wrap.getAttribute("data-gemini") === "1";
+  var clearBtn = document.getElementById("scClearBtn");
+  var undoBar = document.getElementById("scUndo");
+  var undoState = null, undoTimer = null;
   var suggestions = [];
   try { suggestions = JSON.parse(document.getElementById("scSuggestions").textContent) || []; } catch (e) { suggestions = []; }
-  suggestions = suggestions.slice(0, 4);
+  suggestions = ["Give me a rescue plan for my most urgent product", "काय कमी आहे?"].concat(suggestions).slice(0, 4);
   var busy = false;
 
   function newChat() {
@@ -156,7 +209,20 @@
     return c;
   }
 
+  // While a Marathi answer is drawn, every label that has a translation is shown in Marathi.
+  var MR = window.COPILOT_MARATHI || {}, marathi = false;
+
+  function t(text, values) {
+    var out = marathi && Object.prototype.hasOwnProperty.call(MR, text) ? MR[text] : text;
+    if (marathi && out === text) out = out.replace(/^(under |over )?([\d.,]+%?) ?(days|units)?$/, function (all, about, number, unit) {
+      return (about === "under " ? number + " पेक्षा कमी" : about ? number + " पेक्षा जास्त" : number) + (unit ? " " + MR[unit] : "");
+    });
+    Object.keys(values || {}).forEach(function (k) { out = out.replace("{" + k + "}", values[k]); });
+    return out;
+  }
+
   function esc(v) {
+    if (typeof v === "string") v = t(v);
     return String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, function (ch) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
     });
@@ -229,6 +295,7 @@
       text = String(v);
     }
     var pill = col.pill ? pillFor(text) : null;
+    if (col.suffix && isNum(v)) text = t(text);
     if (pill) return '<span class="sc-pill ' + pill + '">' + esc(text) + "</span>";
     return esc(text);
   }
@@ -245,7 +312,7 @@
     var body = shown.map(function (r) {
       return "<tr>" + cols.map(function (c) {
         var cls = (isRightAligned(c) ? "num " : "") + (c.code ? "code" : "");
-        return '<td class="' + cls.trim() + '">' + formatCell(c, r) + "</td>";
+        return '<td data-label="' + esc(c.l) + '" class="' + cls.trim() + '">' + formatCell(c, r) + "</td>";
       }).join("") + "</tr>";
     }).join("");
     var more = rows.length > shown.length
@@ -267,14 +334,48 @@
   }
 
   function footBlock(data) {
-    if (!data.calculation_source) return "";
-    var src = String(data.calculation_source).replace(/\s*\(.*\)\s*$/, "");
-    return '<div class="sc-foot">Source: ' + esc(src) + "</div>";
+    if (!data.calculation_source || marathi) return ""; // engine names are English only
+    var src = String(data.calculation_source).replace(/\s*\(.*\)\s*$/, "").replace("SupplySage Python", "SupplySage").replace("Deterministic & Monte Carlo Engines", "Simulator");
+    return '<div class="sc-foot">' + t("Source") + ": " + esc(src) + "</div>";
   }
 
+  // Plain-language explanation of the maths behind each answer type.
+  var DEMAND_NOTE = "Expected daily demand is the higher of your past average and the 7-day forecast.";
+  var HOW = {
+    replenishment_recommendations: [
+      "Reorder point = expected demand while you wait for delivery + safety stock.",
+      "Order quantity refills stock to the reorder point, plus one cost-efficient batch. Stock already on its way is subtracted.",
+      "Estimated cost = order quantity x unit price.",
+      DEMAND_NOTE
+    ],
+    stock_status: ["Days of cover = available stock / expected daily demand.", DEMAND_NOTE,
+      "\"Order now\" means stock will run out before a new delivery can arrive."],
+    shortage_check: ["Days of cover = available stock / expected daily demand.", DEMAND_NOTE,
+      "\"Order now\" means stock will run out before a new delivery can arrive."],
+    rescue_plan: ["We go day by day until the usual delivery and count the units you cannot supply.",
+      "Each option adds its delivery on the day it would arrive, then we count again.", DEMAND_NOTE],
+    simulation: ["We run 250 random versions of the period, with sales and delivery times varying each time.",
+      "\"This scenario\" adds your demand and delay changes. \"Normal\" has no changes.",
+      "Shortage value = units short x unit price. It is not lost profit."],
+    strategy_comparison: ["Both ways are tested on the same 250 random versions of the period.",
+      "Traditional uses your fixed reorder level. SupplySage uses the forecast, supplier reliability and safety stock."],
+    financial_exposure: ["Stock value = units in stock x unit price.",
+      "Shortage cost is the average over 250 random runs, valued at unit price. \"Bad case\" is worse than 95% of the runs.",
+      "These are not lost sales or profit."],
+    high_risk_summary: ["Risk compares days of stock left with supplier delivery time, reorder level, demand changes and supplier reliability."],
+    risk: ["Risk compares days of stock left with supplier delivery time, reorder level, demand changes and supplier reliability."],
+    excess_inventory: ["An item counts as excess when its stock would last more than 90 days."],
+    supplier_performance: ["Rates come only from deliveries recorded in SupplySage."]
+  };
+
+  // Reports built on estimates always offer their method. Other answers show it only when the person asks.
+  var SHOW_HOW = { simulation: true, strategy_comparison: true, financial_exposure: true, rescue_plan: true, risk: true };
+
   function detailsBlock(data) {
-    return '<details class="sc-details"><summary>Full details</summary><pre>' +
-      esc(JSON.stringify(data, null, 2)) + "</pre></details>";
+    var lines = data.type === "fact" ? data.how : HOW[data.type];
+    if (!lines || !lines.length || !(SHOW_HOW[data.type] || data.show_how)) return "";
+    return '<details class="sc-details"' + (data.show_how ? " open" : "") + '><summary>' + t("How is this calculated?") + '</summary><ul class="sc-ul">' +
+      lines.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul></details>";
   }
 
   function shortageAction(r) {
@@ -334,10 +435,10 @@
       rows: "suppliers",
       cols: [
         { k: "supplier_name", l: "Supplier" },
-        { k: "on_time_rate", l: "On-time", pct: true, fallback: "No history" },
-        { k: "fulfillment_rate", l: "Fulfilment", pct: true, fallback: "No history" },
-        { k: "average_delay_days", l: "Avg delay", num: true, suffix: " days", fallback: "No history" },
-        { k: "label", l: "Rating" }
+        { k: "configured_reliability", l: "Reliability score", num: true, suffix: "%" },
+        { k: "on_time_rate", l: "On-time deliveries", num: true, suffix: "%", fallback: "No deliveries yet" },
+        { k: "fulfillment_rate", l: "Received in full", num: true, suffix: "%", fallback: "No deliveries yet" },
+        { k: "average_delay_days", l: "Average delay", num: true, suffix: " days", fallback: "No deliveries yet" }
       ]
     },
     delayed_shipments: {
@@ -384,6 +485,7 @@
     Object.keys(data).forEach(function (k) {
       if (skip[k]) return;
       var v = data[k];
+      if (/(^|_)id$/.test(k) || (typeof v === "string" && v.length > 300)) return; // internal data
       if (v === null || typeof v !== "object") {
         scalars.push({ k: k, l: prettify(k) });
         return;
@@ -407,7 +509,177 @@
       footBlock(data) + detailsBlock(data);
   }
 
+  function percent(v) {
+    v = v || 0;
+    if (v > 0 && v < 0.005) return t("under 1%");
+    if (v < 1 && v >= 0.995) return t("over 99%");
+    return Math.round(v * 100) + "%";
+  }
+
+  function shortDollars(v) { return "$" + Math.round(v || 0).toLocaleString(); }
+
+  function dollars(v) { return formatCell({ k: "v", money: true }, { v: v || 0 }); }
+
+  function statCards(cards) {
+    return '<div class="sc-stats">' + cards.map(function (c) {
+      return '<div class="sc-stat"><b>' + c[0] + "</b><span>" + esc(c[1]) + "</span></div>";
+    }).join("") + "</div>";
+  }
+
+  // Two situations next to each other, one measure per row. Values are already safe HTML.
+  function sideBySide(left, right, rows) {
+    return '<table class="sc-versus"><thead><tr><th></th><th>' + esc(left) + "</th><th>" + esc(right) + "</th></tr></thead><tbody>" +
+      rows.map(function (r) {
+        return '<tr><th scope="row">' + esc(r[0]) + "</th><td>" + r[1] + "</td><td>" + r[2] + "</td></tr>";
+      }).join("") + "</tbody></table>";
+  }
+
+  function bullets(title, lines) {
+    if (!lines || !lines.length) return "";
+    return '<div class="sc-list-title">' + esc(title) + '</div><ul class="sc-ul">' +
+      lines.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>";
+  }
+
+  function renderSimulation(data) {
+    var html = headBlock(t("What if") + ": " + (data.product_name || data.product), data.explanation);
+    var o = data.outcomes, m = data.monte_carlo_summary || {};
+    if (o) {
+      html += sideBySide("Normal", "This scenario", [
+        ["Chance of running out", percent(o.normal.stockout_probability), percent(o.scenario.stockout_probability)],
+        ["Demand you can meet", percent(o.normal.service_level), percent(o.scenario.service_level)],
+        ["Units short", cellNum(o.normal.units_short), cellNum(o.scenario.units_short)],
+        ["Shortage value", dollars(o.normal.shortage_value), dollars(o.scenario.shortage_value)]
+      ]);
+      if (o.scenario.units_short > 0) {
+        html += bullets("To be safe", [t("Have about {n} extra units in stock before this happens. That covers the average shortage.",
+          { n: cellNum(o.scenario.units_short) })]);
+      }
+    } else { // answers saved before this layout existed
+      html += statCards([[percent(m.stockout_probability), "chance of running out"],
+        [percent(m.service_level), "demand you can meet"], [cellNum(m.average_unmet_demand), "units short"]]);
+    }
+    return html + footBlock(data) + detailsBlock(data);
+  }
+
+  function renderStrategy(data) {
+    var a = data.traditional || {}, b = data.supplysage || {};
+    function row(label, get) { return [label, get(a), get(b)]; }
+    return headBlock(t("Ordering methods compared") + ": " + (data.product_name || data.product), data.explanation) +
+      sideBySide("Traditional", "SupplySage", [
+        row("Chance of running out", function (s) { return percent(s.stockout_probability); }),
+        row("Demand you can meet", function (s) { return percent(s.service_level); }),
+        row("Units short", function (s) { return cellNum(Math.ceil(s.average_unmet_demand || 0)); }),
+        row("Reorder when stock hits", function (s) { return cellNum(Math.round((s.policy || {}).reorder_point || 0)); }),
+        row("Order size", function (s) { return cellNum(Math.round((s.policy || {}).replenishment_batch_size || 0)); }),
+        row("Average stock held", function (s) { return cellNum(Math.round(s.average_inventory || 0)); })
+      ]) + footBlock(data) + detailsBlock(data);
+  }
+
+  function renderFinancial(data) {
+    var html = headBlock(t("Money at risk") + ": " + (data.product ? data.scope : t("all products")), data.explanation) +
+      statCards([[shortDollars(data.total_inventory_value), "stock value"], [shortDollars(data.inventory_value_at_risk), "in at-risk products"],
+        [shortDollars(data.excess_inventory_value), "in excess stock"]]);
+    var rows = (data.scenario_summaries || []).filter(function (s) {
+      return s.scenario_name !== "Configured Scenario" || s.demand_increase_pct || s.supplier_delay_days;
+    }).map(function (s) {
+      var parts = [];
+      if (s.demand_increase_pct) parts.push((s.demand_increase_pct > 0 ? "+" : "") + s.demand_increase_pct + t("% demand"));
+      if (s.supplier_delay_days) parts.push(s.supplier_delay_days + t(" days late"));
+      return { name: parts.length ? parts.join(", ") : "Normal month", cost: s.unmet_demand_acquisition_cost,
+        bad: s.p95_unmet_demand_acquisition_cost, count: s.products_with_stockout_risk };
+    });
+    if (rows.length) {
+      html += '<div class="sc-list-title">' + t("What shortages could cost over the period") + "</div>" + dataTable([
+        { k: "name", l: "If this happens" }, { k: "cost", l: "Average shortage", money: true },
+        { k: "bad", l: "Bad case", money: true }, { k: "count", l: "Products at risk", num: true, dec: 0 }], rows);
+    }
+    return html + footBlock(data) + detailsBlock(data);
+  }
+
+  function renderRisk(data) {
+    var left = data.days_of_inventory_remaining;
+    return headBlock(t("Risk check") + ": " + (data.product_name || data.product), data.explanation) +
+      statCards([['<span class="sc-pill ' + (pillFor(data.risk_level) || "amber") + '">' + esc(data.risk_level) + "</span>", "risk level"],
+        [left === null || left === undefined ? t("Unknown") : t(cellNum(left) + " days"), "stock left"],
+        [t(cellNum(data.supplier_lead_time_days) + " days"), "delivery time"]]) +
+      bullets("Why", data.reasons || data.contributing_factors) + bullets("What to do", data.advice || data.actions) +
+      footBlock(data) + detailsBlock(data);
+  }
+
+  // A friendly message, with questions the person can tap to ask straight away.
+  function renderChat(data) {
+    var labels = data.labels || [];
+    return '<div class="sc-text">' + esc(data.explanation) + "</div>" + ((data.suggestions || []).length
+      ? '<div class="sc-replies">' + data.suggestions.map(function (q, i) {
+          return '<button type="button" class="sc-reply" data-ask="' + esc(q) + '">' + esc(labels[i] || q) + "</button>";
+        }).join("") + "</div>" : "");
+  }
+
+  // One short answer to one short question, with the key part in bold.
+  function renderFact(data) {
+    var html = esc(data.explanation);
+    (data.bold || []).forEach(function (part) {
+      html = html.replace(esc(part), function (found) { return "<b>" + found + "</b>"; });
+    });
+    return '<div class="sc-text">' + html + "</div>" + ((data.lines || []).length
+      ? '<ul class="sc-ul">' + data.lines.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>" : "") + detailsBlock(data);
+  }
+
+  // The reply to "how is this calculated?". The lines come from the answer it asks about.
+  function renderHow(data) {
+    if (!(data.lines || []).length) return '<div class="sc-text">' + esc(data.explanation) + "</div>";
+    return headBlock("How this is calculated") + '<ul class="sc-ul">' +
+      data.lines.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>";
+  }
+
+  function howLines(topic, c) {
+    for (var i = c.messages.length - 1; i >= 0; i--) {
+      var d = c.messages[i].data;
+      if (!d || d.type === "how" || d.type === "chat") continue;
+      var same = { replenishment_recommendations: "order_quantity", stock_status: "days_left" }[topic];
+      if (topic && !(same && (d.facts || []).indexOf(same) !== -1)) break; // asks about something other than the last answer
+      if (d.type !== "fact") return HOW[d.type] || [];
+      return (d.how || []).length ? d.how : ["Nothing was calculated. This comes straight from the details saved in SupplySage."];
+    }
+    return HOW[topic] || [];
+  }
+
+  var CUSTOM = { fact: renderFact, how: renderHow, chat: renderChat, simulation: renderSimulation, strategy_comparison: renderStrategy, financial_exposure: renderFinancial, risk: renderRisk };
+
+  // Rescue plan: key numbers, options side by side, then steps to take today.
+  function renderRescue(data) {
+    var html = headBlock(t("Rescue plan") + (data.product_name ? ": " + data.product_name : ""), data.explanation);
+    var options = data.options || [];
+    if (options.length) {
+      html += '<div class="sc-stats">' + [
+        [data.available_stock > 0 ? cellNum(data.days_left) + " days" : "Out", "stock left"],
+        [cellNum(data.lead_time_days) + " days", "usual delivery"],
+        [cellNum(data.units_short) + " units", "short if you wait"]
+      ].map(function (s) {
+        return '<div class="sc-stat"><b>' + esc(s[0]) + "</b><span>" + esc(s[1]) + "</span></div>";
+      }).join("") + "</div>";
+      html += '<div class="sc-list-title">' + t("Your options") + "</div>" + options.map(function (o) {
+        return '<div class="sc-option' + (o.recommended ? " best" : "") + '"><div class="sc-option-name">' + esc(o.option) +
+          (o.recommended ? ' <span class="sc-pill green">' + t("Best option") + "</span>" : "") + "</div><div>" + t("Order {n} units ({cost}), arrives in {days} days", { n: cellNum(o.quantity),
+          cost: formatCell({ k: "order_value", money: true }, o), days: cellNum(o.arrives_in_days) }) + "</div><div>" +
+          t("Still short: {n} units over {days} days", { n: "<b>" + cellNum(o.units_short) + "</b>", days: cellNum(o.days_short) }) + "</div></div>";
+      }).join("");
+    }
+    if ((data.steps || []).length) {
+      html += '<div class="sc-list-title">' + t("What to do now") + '</div><ol class="sc-ul">' +
+        data.steps.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ol>";
+    }
+    if ((data.assumptions || []).length) html += '<div class="sc-foot">' + esc(data.assumptions.join(" ")) + "</div>";
+    return html + footBlock(data) + detailsBlock(data);
+  }
+
+  function cellNum(v) {
+    return isNum(v) ? v.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "0";
+  }
+
   function renderStructured(data) {
+    if (data.type === "rescue_plan") return renderRescue(data);
+    if (CUSTOM[data.type]) return CUSTOM[data.type](data);
     var view = VIEWS[data.type];
     if (!view) return renderGeneric(data);
     var html = headBlock(view.title, data.explanation);
@@ -417,7 +689,7 @@
       var rows = Array.isArray(data[view.rows]) ? data[view.rows] : [];
       html += rows.length
         ? dataTable(view.cols, rows)
-        : '<div class="sc-result-note">Nothing to show right now.</div>';
+        : "";
     }
     return html + footBlock(data) + detailsBlock(data);
   }
@@ -425,7 +697,12 @@
   function renderBody(m) {
     if (m.role === "assistant") {
       if (!m.data || typeof m.data !== "object") return '<div class="sc-text">' + esc(m.data) + "</div>";
-      return renderStructured(m.data);
+      marathi = m.data.lang === "mr";
+      try {
+        return renderStructured(m.data);
+      } finally {
+        marathi = false;
+      }
     }
     return '<div class="sc-text">' + esc(m.text) + "</div>";
   }
@@ -440,14 +717,16 @@
       if (q && c.title.toLowerCase().indexOf(q) === -1 && pv.toLowerCase().indexOf(q) === -1) return;
       var last = c.messages[c.messages.length - 1];
       var time = last ? fmtTime(last.ts) : "";
-      html += '<li><button type="button" class="sc-item' + (c.id === state.activeId ? " active" : "") + '" data-id="' + esc(c.id) + '">' +
+      html += '<li' + (c.messages.length ? ' class="can-clear"' : "") + '><button type="button" class="sc-item' + (c.id === state.activeId ? " active" : "") + '" data-id="' + esc(c.id) + '">' +
         '<span class="sc-avatar"><i class="bi bi-robot"></i></span>' +
         '<span class="sc-item-body">' +
           '<span class="sc-item-row"><span class="sc-item-name">' + esc(c.title) + '</span>' +
             '<span class="sc-item-time' + (c.unread ? " unread" : "") + '">' + esc(time) + "</span></span>" +
           '<span class="sc-item-row"><span class="sc-item-preview">' + esc(pv) + "</span>" +
             (c.unread ? '<span class="sc-badge">' + c.unread + "</span>" : "") + "</span>" +
-        "</span></button></li>";
+        "</span></button>" +
+        (c.messages.length ? '<button type="button" class="sc-row-clear" data-id="' + esc(c.id) + '" title="Clear chat" aria-label="Clear chat: ' +
+          esc(c.title) + '"><i class="bi bi-trash3"></i></button>' : "") + "</li>";
     });
     listEl.innerHTML = html || '<li class="sc-empty">No chats match your search.</li>';
   }
@@ -470,7 +749,7 @@
       html += '<div class="sc-welcome">' +
         '<div class="sc-welcome-avatar"><i class="bi bi-robot"></i></div>' +
         '<div class="sc-welcome-title">SupplySage AI Assistant</div>' +
-        '<div class="sc-welcome-text">Ask about stock levels, when items run out, suppliers, risks, procurement or shipments. Answers come from your live workspace data.</div>';
+        '<div class="sc-welcome-text">Ask about stock levels, when items run out, suppliers, risks, procurement or shipments. Answers come from your live workspace data.<br><span lang="mr">मराठीत विचारा, उत्तरही मराठीत मिळेल.</span></div>';
       if (suggestions.length) {
         html += '<div class="sc-starters">' + suggestions.map(function (q) {
           return '<button type="button" class="sc-chip" data-query="' + esc(q) + '">' + esc(q) + "</button>";
@@ -514,6 +793,7 @@
     statusEl.textContent = locked ? "Sign in to chat" : (hasGemini ? "Online" : "API key required");
     input.disabled = locked;
     sendBtn.disabled = locked || busy;
+    clearBtn.hidden = !active().messages.length;
   }
 
   function autosize() {
@@ -546,19 +826,40 @@
     input.focus();
   }
 
-  function send(question) {
-    if (busy || locked || !question) return;
-
-    var c = active();
-    var userMsg = { role: "user", text: question, ts: Date.now(), status: "pending" };
-    c.messages.push(userMsg);
-    if (c.title === "New chat") {
-      c.title = question.length > 32 ? question.slice(0, 32) + "..." : question;
+  // The language of the last answer, so a short message like "Sensor" stays in the same language.
+  function lastLanguage(c) {
+    for (var i = c.messages.length - 1; i >= 0; i--) {
+      if (c.messages[i].data && c.messages[i].data.lang) return c.messages[i].data.lang;
     }
-    save();
+    return "en";
+  }
 
-    input.value = "";
-    autosize();
+  // The product in the last answer, so that "what is its price?" works.
+  function lastProduct(c) {
+    for (var i = c.messages.length - 1; i >= 0; i--) {
+      var d = c.messages[i].data;
+      if (d && (d.sku || (typeof d.product === "string" && d.product))) return d.sku || d.product;
+    }
+    return "";
+  }
+
+  // Sends a typed question, or a recording of a spoken one. A recording shows as "🎤 ..." until its words arrive.
+  function send(question, recording) {
+    if (busy || locked || !(question || recording)) return;
+
+    hideUndo(); // a new message replaces the old state, so undo no longer applies
+    var c = active();
+    var userMsg = { role: "user", text: question || "🎤 ...", ts: Date.now(), status: "pending" };
+    c.messages.push(userMsg);
+    var nameChat = function () {
+      if (c.title === "New chat") c.title = question.length > 32 ? question.slice(0, 32) + "..." : question;
+    };
+    if (question) {
+      nameChat();
+      save();
+      input.value = "";
+      autosize();
+    }
     busy = true;
     render();
 
@@ -567,17 +868,25 @@
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 30000) : null;
     var reply = null;
 
-    fetch(endpoint, {
+    fetch(recording ? "{% url 'ai_copilot:voice' %}?lang=" + lastLanguage(c) + "&product=" + encodeURIComponent(lastProduct(c)) : endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-CSRFToken": csrf ? csrf.value : "" },
-      body: JSON.stringify({ question: question }),
+      headers: { "Content-Type": recording ? "audio/wav" : "application/json", "X-CSRFToken": csrf ? csrf.value : "" },
+      body: recording || JSON.stringify({ question: question, lang: lastLanguage(c), product: lastProduct(c) }),
       signal: ctrl ? ctrl.signal : undefined
     }).then(function (response) {
       return response.json().catch(function () { return {}; }).then(function (payload) {
+        if (recording) question = payload.heard;
+        if (payload.type === "how") payload.lines = howLines(payload.topic, c);
         if (response.ok) {
           reply = { role: "assistant", data: payload, ts: Date.now() };
+        } else if (response.status === 400 && payload.error) {
+          reply = { role: "assistant", ts: Date.now(),
+            data: { type: "chat", lang: payload.lang, explanation: payload.error, suggestions: payload.suggestions, labels: payload.labels } };
         } else {
-          reply = { role: "error", text: payload.error || "Unexpected error.", ts: Date.now() };
+          reply = { role: "error", ts: Date.now(), text: response.status === 503
+            ? (payload.lang === "mr" ? "सध्या AI सेवेशी संपर्क होत नाही. थोड्या वेळाने पुन्हा प्रयत्न करा."
+              : "I can't reach the AI service right now. Please try again in a moment.")
+            : "Something went wrong on my side. Please try again, or refresh the page." };
         }
       });
     }, function (err) {
@@ -588,6 +897,15 @@
     }).then(function () {
       if (timer) clearTimeout(timer);
       userMsg.status = "done";
+      if (recording && !question) { // nothing was heard, so leave no empty message behind
+        c.messages.splice(c.messages.indexOf(userMsg), 1);
+        busy = false;
+        render();
+        voiceProblem(question === "" ? "I didn't hear anything. Tap the mic and try again" : "Voice didn't work. Please try again, or type");
+        return;
+      }
+      userMsg.text = question;
+      nameChat();
       c.messages.push(reply);
       if (state.activeId !== c.id) c.unread = (c.unread || 0) + 1;
       busy = false;
@@ -613,6 +931,8 @@
   input.addEventListener("input", autosize);
 
   msgEl.addEventListener("click", function (event) {
+    var ask = event.target.closest(".sc-reply");
+    if (ask) { send(ask.getAttribute("data-ask")); return; }
     var chip = event.target.closest(".sc-chip");
     if (chip) {
       input.value = chip.getAttribute("data-query") || "";
@@ -633,6 +953,8 @@
   });
 
   listEl.addEventListener("click", function (event) {
+    var trash = event.target.closest(".sc-row-clear");
+    if (trash) { clearChats(trash.getAttribute("data-id")); return; }
     var item = event.target.closest(".sc-item");
     if (item) setActive(item.getAttribute("data-id"));
   });
@@ -651,13 +973,42 @@
   document.getElementById("scNewBtn").addEventListener("click", startNewChat);
   document.getElementById("scNewChat").addEventListener("click", startNewChat);
 
-  document.getElementById("scClearChat").addEventListener("click", function () {
-    var c = active();
+  // Clears one chat, or every chat when no id is given. Undo stays available for 8 seconds.
+  function clearChats(id) {
     menuPop.classList.remove("open");
-    if (!c.messages.length) return;
-    if (!window.confirm("Clear this chat?")) return;
-    c.messages = [];
-    c.title = "New chat";
+    if (busy) return; // wait for the answer that is on its way
+    var had = state.chats.some(function (c) { return c.messages.length && (!id || c.id === id); });
+    if (!had) return;
+    undoState = JSON.stringify(state);
+    if (!id) {
+      state.chats = [];
+    } else {
+      state.chats = state.chats.filter(function (c) { return c.id !== id; });
+      if (id === state.activeId) {
+        var fresh = newChat();
+        state.chats.unshift(fresh);
+        state.activeId = fresh.id;
+      }
+    }
+    save();
+    render();
+    document.getElementById("scUndoText").textContent = id ? "Chat cleared" : "All chats cleared";
+    undoBar.hidden = false;
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(hideUndo, 8000);
+  }
+
+  function hideUndo() {
+    clearTimeout(undoTimer);
+    undoBar.hidden = true;
+    undoState = null;
+  }
+
+  clearBtn.addEventListener("click", function () { clearChats(state.activeId); });
+  document.getElementById("scClearAll").addEventListener("click", function () { clearChats(); });
+  document.getElementById("scUndoBtn").addEventListener("click", function () {
+    if (undoState) state = JSON.parse(undoState);
+    hideUndo();
     save();
     render();
   });
@@ -687,39 +1038,125 @@
     input.focus();
   });
 
-  // Voice input uses the browser's speech recognition. The button stays hidden where it is not supported.
-  var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (Recognition && !locked) {
-    var rec = new Recognition();
-    rec.lang = "en-IN";
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    var listening = false;
-    rec.onresult = function (event) {
-      var text = event.results[0][0].transcript;
-      input.value = (input.value ? input.value + " " : "") + text;
-      autosize();
+  // Voice input: record the question and send the recording. Its words and the answer come back together.
+  // The language is recognised from the speech, so Marathi and English need no setting.
+  // Speaking and then pausing sends the question. Tapping the mic again sends it straight away.
+  var AudioCtx = window.AudioContext || window.webkitAudioContext;
+  var voiceProblem = function () {};
+  var canRecord = navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && AudioCtx && window.OfflineAudioContext;
+  if (canRecord && !locked) {
+    var RATE = 16000, PAUSE_MS = 750, SHORT_PAUSE_MS = 1200, NO_SPEECH_MS = 7000, MAX_MS = 20000;
+    var voiceState = "idle", finishRecording = null, noteTimer = null;
+    var normalHint = input.placeholder;
+
+    var hint = function (text, seconds) {
+      clearTimeout(noteTimer);
+      input.placeholder = text;
+      if (seconds) noteTimer = setTimeout(function () { input.placeholder = normalHint; }, seconds * 1000);
     };
-    rec.onend = function () {
-      listening = false;
-      micBtn.classList.remove("listening");
+    voiceProblem = function (text) { hint(text, 5); };
+
+    var setVoiceState = function (next) {
+      voiceState = next;
+      micBtn.classList.toggle("listening", next === "listening");
+            micBtn.disabled = next === "starting";
+      micBtn.setAttribute("aria-label", next === "listening" ? "Finish and send" : "Voice input");
     };
-    rec.onerror = function () {
-      listening = false;
-      micBtn.classList.remove("listening");
+
+    // Records until the person pauses. Gives null when nobody spoke.
+    var record = function (stream) {
+      return new Promise(function (resolve, reject) {
+        var ctx = new AudioCtx(), meter = ctx.createAnalyser(), chunks = [], recorder = new MediaRecorder(stream);
+        var levels = new Float32Array(1024), background = 1, loudTicks = 0, voicedTicks = 0, spoke = false;
+        var started = Date.now(), lastVoice = started, watch = null;
+        meter.fftSize = 1024;
+        ctx.createMediaStreamSource(stream).connect(meter);
+        if (ctx.resume) ctx.resume();
+
+        var close = function () {
+          clearInterval(watch);
+          finishRecording = null;
+          stream.getTracks().forEach(function (track) { track.stop(); });
+          ctx.close();
+        };
+        var stop = function () { if (recorder.state !== "inactive") recorder.stop(); };
+        var tapped = false;
+        finishRecording = function () { tapped = true; stop(); };
+
+        recorder.ondataavailable = function (event) { if (event.data.size) chunks.push(event.data); };
+        recorder.onerror = function () { close(); reject(new Error("recorder")); };
+        recorder.onstop = function () {
+          close();
+          resolve(spoke || tapped ? new Blob(chunks, { type: recorder.mimeType }) : null);
+        };
+        recorder.start();
+
+        watch = setInterval(function () {
+          meter.getFloatTimeDomainData(levels);
+          var sum = 0;
+          for (var i = 0; i < levels.length; i++) sum += levels[i] * levels[i];
+          var level = Math.sqrt(sum / levels.length), now = Date.now();
+          background = Math.min(background * 1.01 + 0.00002, Math.max(level, 0.0005)); // follows the noise in the room
+          if (level > Math.max(0.01, background * 3)) {
+            loudTicks++;
+            voicedTicks++;
+            if (loudTicks >= 2) { spoke = true; lastVoice = now; }
+          } else {
+            loudTicks = 0;
+          }
+          // After only a word or two the person may still be thinking, so wait a little longer.
+          var pause = voicedTicks * 50 < 700 ? SHORT_PAUSE_MS : PAUSE_MS;
+          if ((spoke && now - lastVoice > pause) || (!spoke && now - started > NO_SPEECH_MS) || now - started > MAX_MS) stop();
+        }, 50);
+      });
     };
+
+    // Small 16 kHz mono WAV, which is all that speech needs.
+    var toWav = function (blob) {
+      return blob.arrayBuffer().then(function (data) {
+        return new Promise(function (resolve, reject) {
+          new OfflineAudioContext(1, 1, RATE).decodeAudioData(data, resolve, reject);
+        });
+      }).then(function (audio) {
+        var samples = audio.getChannelData(0), view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+        var word = function (at, text) { for (var i = 0; i < text.length; i++) view.setUint8(at + i, text.charCodeAt(i)); };
+        word(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); word(8, "WAVEfmt ");
+        view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+        view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+        word(36, "data"); view.setUint32(40, samples.length * 2, true);
+        for (var i = 0; i < samples.length; i++) {
+          var s = Math.max(-1, Math.min(1, samples[i]));
+          view.setInt16(44 + i * 2, s < 0 ? s * 32768 : s * 32767, true);
+        }
+        return new Blob([view], { type: "audio/wav" });
+      });
+    };
+
     micBtn.style.display = "";
     micBtn.addEventListener("click", function () {
-      if (listening) {
-        rec.stop();
-        return;
-      }
-      try {
-        rec.start();
-        listening = true;
-        micBtn.classList.add("listening");
-        input.focus();
-      } catch (e) { /* already started */ }
+      if (voiceState === "listening" && finishRecording) return finishRecording();
+      if (voiceState !== "idle" || busy) return;
+      setVoiceState("starting");
+      navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      }).then(function (stream) {
+        setVoiceState("listening");
+        hint("Listening... बोला");
+        return record(stream);
+      }).then(function (blob) {
+        setVoiceState("idle");
+        if (!blob) return voiceProblem("I didn't hear anything. Tap the mic and try again");
+        hint(normalHint);
+        return toWav(blob).then(function (wav) { send("", wav); });
+      }).catch(function (err) {
+        setVoiceState("idle");
+        var messages = {
+          NotAllowedError: "Allow the microphone in your browser, then try again",
+          NotFoundError: "No microphone found",
+          NotReadableError: "Another app is using the microphone"
+        };
+        hint(messages[err && err.name] || "Voice didn't work. Please try again, or type", 5);
+      });
     });
   }
 
@@ -733,4 +1170,5 @@
   autosize();
 })();
 </script>
+<script src="{% static 'js/sage.js' %}"></script>
 {% endblock %}

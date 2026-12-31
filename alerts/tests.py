@@ -6,12 +6,13 @@ from django.urls import reverse
 
 from inventory.models import Product
 from suppliers.models import Supplier
+from workspaces.services import get_user_workspace
 
-from .models import Alert, NotificationPreference, WhatsAppMessageLog
-from .services import create_alert_with_dedupe, send_whatsapp_alert
+from .models import Alert
+from .services import create_alert_with_dedupe
 
 
-class AlertsAndWhatsAppTests(TestCase):
+class AlertTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="alert_user", password="StrongPassword!123")
         supplier = Supplier.objects.create(
@@ -39,21 +40,8 @@ class AlertsAndWhatsAppTests(TestCase):
         self.assertIsNone(second)
         self.assertEqual(Alert.objects.count(), 1)
 
-    def test_whatsapp_skips_without_opt_in_and_uses_test_mode_without_creds(self):
-        alert = create_alert_with_dedupe(
-            title="Delayed Shipment", alert_type=Alert.TYPE_SHIPMENT_DELAY,
-            severity=Alert.SEVERITY_HIGH, description="Delay", dedupe_key="ship:1",
-        )
-        skipped_log = send_whatsapp_alert(alert, self.user)
-        self.assertEqual(skipped_log.status, WhatsAppMessageLog.STATUS_SKIPPED)
-
-        NotificationPreference.objects.create(
-            user=self.user, whatsapp_phone="+14155550199", whatsapp_opt_in=True
-        )
-        test_log = send_whatsapp_alert(alert, self.user)
-        self.assertEqual(test_log.status, WhatsAppMessageLog.STATUS_TEST_MODE)
-
     def test_alert_views_render(self):
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(reverse("alerts:centre")).status_code, 200)
-        self.assertEqual(self.client.get(reverse("alerts:preferences")).status_code, 200)
+        self.product.alerts.create(title="Low", alert_type=Alert.TYPE_CRITICAL_STOCK, description="d", workspace=get_user_workspace(self.user))
+        self.assertContains(self.client.get(reverse("alerts:centre")), "Low")

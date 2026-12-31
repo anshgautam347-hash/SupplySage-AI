@@ -18,7 +18,7 @@ class DashboardViewTests(TestCase):
         # Anonymous user sees landing page
         anon = self.client.get(reverse("dashboard:index"))
         self.assertEqual(anon.status_code, 200)
-        self.assertContains(anon, "Create Your Workspace")
+        self.assertContains(anon, "Know when stock runs out")
 
         # Authenticated user with empty workspace sees empty dashboard
         self.client.force_login(self.user)

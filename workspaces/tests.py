@@ -94,7 +94,7 @@ class WorkspaceAuthAndIsolationTests(TestCase):
         # Anonymous user sees landing page on /
         resp = self.client.get(reverse("dashboard:index"))
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Create Your Workspace")
+        self.assertContains(resp, "Know when stock runs out")
 
         # Public auth pages work
         self.assertEqual(self.client.get(reverse("login")).status_code, 200)
@@ -216,7 +216,8 @@ class WorkspaceAuthAndIsolationTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(resp.status_code, 400)
-        self.assertIn("No product matches", resp.json()["error"])
+        self.assertIn('find "BOB-001" in your inventory', resp.json()["error"])
+        self.assertFalse([label for label in resp.json()["labels"] if "BOB" in label])
 
     def test_profile_and_workspace_settings_update(self):
         self.client.force_login(self.user_a)

@@ -4,12 +4,8 @@ from django.urls import include, path
 
 from dashboard.demo_tools import delete_demo_data, load_demo_data
 from dashboard.demo_view import demo_login
-from alerts.stock_ask import ask_stock
-from alerts.whatsapp_inbound import whatsapp_inbound
 
 urlpatterns = [
-    path("alerts/ask/", ask_stock, name="ask_stock"),
-    path("alerts/whatsapp/inbound/", whatsapp_inbound, name="whatsapp_inbound"),
     path("admin/", admin.site.urls),
     path("demo/", demo_login, name="demo"),
     path("demo/load/", load_demo_data, name="demo_load"),

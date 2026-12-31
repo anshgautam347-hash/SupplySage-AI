@@ -1,4 +1,6 @@
 """Strict intent validation for Gemini AI Copilot structured JSON output."""
+from ai_copilot.facts import FACTS, RANKED_BY
+from ai_copilot.language import tr
 
 ALLOWED_INTENTS = {
     "simulate",
@@ -11,6 +13,10 @@ ALLOWED_INTENTS = {
     "delayed_shipments",
     "excess_inventory",
     "stock_status",
+    "rescue_plan",
+    "quick_fact",
+    "find_best",
+    "how_calculated",
 }
 
 PRODUCT_REQUIRED_INTENTS = {"simulate", "explain_risk", "compare_strategies"}
@@ -36,8 +42,7 @@ def validate_intent(data):
     intent = data.get("intent")
     if intent == "unsupported":
         raise ValueError(
-            "I can only assist with supply-chain questions (inventory risk, forecasting, "
-            "simulations, strategy comparison, suppliers, procurement, or shipments)."
+            tr("I'm best at questions about your stock, suppliers, orders and deliveries. Try one of these:")
         )
     if intent not in ALLOWED_INTENTS:
         raise ValueError(f"Unsupported intent: {intent}")
@@ -47,10 +52,26 @@ def validate_intent(data):
     product = str(data.get("product") or "").strip()
     if intent in PRODUCT_REQUIRED_INTENTS:
         if not product:
-            raise ValueError("No product was named in the question.")
+            raise ValueError(tr("Which product do you mean? Say its name or code, for example Sensor."))
         clean["product"] = product
     elif product:
         clean["product"] = product
+
+    if intent == "quick_fact":
+        facts = data.get("facts")
+        clean["facts"] = [f for f in facts if f in FACTS] if isinstance(facts, list) else []
+        clean["supplier"] = str(data.get("supplier") or "").strip()
+        clean["explain"] = data.get("explain") is True
+        if not clean["facts"]:
+            if not product:
+                raise ValueError(tr("Sorry, I didn't catch that. Could you say it another way?"))
+            clean["intent"] = "stock_status"
+    if intent == "find_best":
+        clean["by"], clean["order"] = data.get("by"), data.get("order")
+        if (clean["by"], clean["order"]) not in RANKED_BY:
+            raise ValueError(tr("Sorry, I didn't catch that. Could you say it another way?"))
+    if intent == "how_calculated":
+        clean["topic"] = str(data.get("topic") or "")
 
     if intent in ("simulate", "compare_strategies", "financial_exposure"):
         for key, (low, high) in LIMITS.items():
