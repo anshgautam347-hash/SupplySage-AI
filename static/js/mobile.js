@@ -1,12 +1,13 @@
 /* SupplySage AI — layout helpers for mobile.css and premium.css. Adds classes,
    labels and decorative icons only: no words, numbers or data are changed.
 
-   Tables turn into cards on phones only in the sections listed in
-   CARD_SECTIONS. Everywhere else tables stay as they are. */
+   On phones, tables with 4 or more columns turn into cards, except in the
+   sections listed in KEEP_TABLES. To bring a section's table back, add it
+   there, for example: /^\/(simulation|forecasting|suppliers)\// */
 (function () {
   "use strict";
 
-  var CARD_SECTIONS = /^\/(procurement|logistics)\//;
+  var KEEP_TABLES = /^\/(simulation|forecasting)\//;
   var STATUS = /^(status|risk|severity|reliability)$/i;
   var NOT_TITLE = /time|date|created|^row$/i;
   var NOTES = /note|action/i;
@@ -19,7 +20,7 @@
     cell.querySelectorAll(".btn[title]").forEach(function (btn) {
       if (text(btn)) return;
       btn.setAttribute("aria-label", btn.title);
-      var word = (btn.title.match(/whatsapp|^view|^edit|^delete/i) || [])[0];
+      var word = (btn.title.match(/^view|^edit|^delete/i) || [])[0];
       if (!word) return;
       var label = document.createElement("span");
       label.className = "action-label";
@@ -63,7 +64,7 @@
   }
 
   function initTables() {
-    if (!CARD_SECTIONS.test(window.location.pathname)) return;
+    if (KEEP_TABLES.test(window.location.pathname)) return;
     document.querySelectorAll(".app-content table.data-table").forEach(function (table) {
       if (!table.tHead || !table.tBodies.length) return;
       var heads = Array.from(table.tHead.rows[0].cells).map(text);
@@ -146,13 +147,11 @@
     });
   }
 
-  var smallScreen = window.matchMedia("(max-width: 991.98px)");
-
   // Draws a small bar under stock numbers that are already in a table.
   // Half full means the stock is exactly at its reorder level.
   function initStockBars() {
-    document.querySelectorAll(".app-content table.data-table:not(.table-cards)").forEach(function (table) {
-      if (!table.tHead) return;
+    document.querySelectorAll(".app-content table.data-table").forEach(function (table) {
+      if (!table.tHead || !table.tBodies.length) return;
       var heads = Array.from(table.tHead.rows[0].cells).map(text);
       var both = heads.indexOf("Stock / Reorder");
       var stockAt = both > -1 ? both : heads.indexOf("Current Stock");
@@ -171,53 +170,119 @@
     });
   }
 
-  // Gives the charts the app's colours, fonts and rounded bars. Same data.
-  var CHART_COLORS = { "#1d4ed8": "#2864E8", "#0f172a": "#101D35", "#059669": "#10A88A" };
-  function brand(c) {
-    return CHART_COLORS[String(c).toLowerCase()] || c;
+  // Gives the charts the app's colours, fonts and rounded bars, in the light
+  // or the dark theme. The data and the chart types stay the same.
+  var CHART_COLORS = {
+    light: {
+      "#1d4ed8": "#087B49", // demand, stock, forecast
+      "#0f172a": "#23382D", // recorded history
+      "#dc2626": "#D9484D", // high risk
+      "#d97706": "#E09A2B", // warning
+      "#059669": "#2C9A66", // healthy
+      "#94a3b8": "#82958A",
+      "#64748b": "#5B6B62"
+    },
+    dark: {
+      "#1d4ed8": "#54D99B",
+      "#0f172a": "#DCEAE2",
+      "#dc2626": "#F07A7F",
+      "#d97706": "#EAAA4A",
+      "#059669": "#3FB883",
+      "#94a3b8": "#8AA396",
+      "#64748b": "#A1B4A8"
+    }
+  };
+  var CHART_LOOK = {
+    light: { text: "#5B6B62", grid: "#DCE7E0", card: "#FFFFFF", tip: "#102A20", tipText: "#FFFFFF", tipLine: "#102A20", fade: "8, 123, 73", onAmber: "#17251D", onSlice: "#FFFFFF", series: ["#0B8A54", "#3B7DE0", "#8F6FE0", "#E09A2B", "#17A2A2", "#D9484D"] },
+    dark: { text: "#A1B4A8", grid: "#2F463A", card: "#192922", tip: "#F1F7F3", tipText: "#101C19", tipLine: "#F1F7F3", fade: "84, 217, 155", onAmber: "#101C19", onSlice: "#101C19", series: ["#54D99B", "#6AA2F5", "#AB91F2", "#EAAA4A", "#4CC9C9", "#F07A7F"] }
+  };
+
+  function theme() {
+    return document.documentElement.getAttribute("data-bs-theme") === "dark" ? "dark" : "light";
+  }
+
+  // The colours the server sent, kept so the theme can change again and again
+  function original(el) {
+    if (!el.ssColors) {
+      el.ssColors = {
+        traces: el.data.map(function (t) {
+          var m = t.marker || {};
+          return { line: t.line && t.line.color, marker: m.color, slices: m.colors, area: t.fill === "tozeroy" };
+        }),
+        shapes: (el.layout.shapes || []).map(function (s) { return s.line && s.line.color; })
+      };
+    }
+    return el.ssColors;
+  }
+
+  function styleChart(el) {
+    var mode = theme();
+    var look = CHART_LOOK[mode];
+    var was = original(el);
+    function brand(c) {
+      return CHART_COLORS[mode][String(c).toLowerCase()] || c;
+    }
+    el.data.forEach(function (trace, i) {
+      var from = was.traces[i];
+      var up = {};
+      if (trace.type === "bar") {
+        up["marker.cornerradius"] = 8;
+        // one colour in the data (stock by category): each bar gets its own colour
+        up["marker.color"] = Array.isArray(from.marker)
+          ? [from.marker.map(brand)]
+          : [trace.x.map(function (_, n) { return look.series[n % look.series.length]; })];
+      } else if (trace.type === "pie") {
+        up["marker.colors"] = [from.slices.map(brand)];
+        up["marker.line.width"] = 3;
+        up["marker.line.color"] = look.card;
+        up.hole = 0.68;
+        up["textfont.color"] = [from.slices.map(function (c) {
+          return String(c).toLowerCase() === "#d97706" ? look.onAmber : look.onSlice;
+        })];
+      } else if (trace.type === "scatter") {
+        if (from.line) up["line.color"] = brand(from.line);
+        if (typeof from.marker === "string") up["marker.color"] = brand(from.marker);
+        if (from.area) {
+          up.mode = "lines";
+          up["line.width"] = 2.6;
+          up["line.shape"] = "spline";
+          up["line.smoothing"] = 0.55;
+          up.fillgradient = [{
+            type: "vertical",
+            colorscale: [[0, "rgba(" + look.fade + ", 0)"], [1, "rgba(" + look.fade + ", 0.28)"]]
+          }];
+        }
+      }
+      if (Object.keys(up).length) window.Plotly.restyle(el, up, [i]);
+    });
+    var layout = {
+      "font.family": "Inter, sans-serif",
+      "font.color": look.text,
+      "hoverlabel.bgcolor": look.tip,
+      "hoverlabel.bordercolor": look.tipLine,
+      "hoverlabel.font.color": look.tipText,
+      "hoverlabel.font.family": "Inter, sans-serif"
+    };
+    was.shapes.forEach(function (color, i) {
+      if (color) layout["shapes[" + i + "].line.color"] = brand(color);
+    });
+    if (el.layout.xaxis) layout["xaxis.showgrid"] = false;
+    if (el.layout.yaxis) {
+      layout["yaxis.gridcolor"] = look.grid;
+      layout["yaxis.zerolinecolor"] = look.grid;
+      layout["yaxis.griddash"] = "dot";
+    }
+    window.Plotly.relayout(el, layout);
   }
 
   function styleCharts() {
-    if (!window.Plotly) return;
     document.querySelectorAll(".js-plotly-plot").forEach(function (el) {
       try {
-        el.data.forEach(function (trace, i) {
-          var marker = trace.marker || {};
-          var up = {};
-          if (trace.type === "bar") {
-            up["marker.cornerradius"] = 8;
-            up["marker.color"] = Array.isArray(marker.color)
-              ? [marker.color.map(brand)]
-              : [trace.x.map(function (_, n) { return n % 2 ? "#2864E8" : "#101D35"; })];
-          } else if (trace.type === "pie") {
-            up["marker.colors"] = [marker.colors.map(brand)];
-            up["marker.line.width"] = 3;
-            up.hole = 0.66;
-            up["textfont.color"] = "#ffffff";
-          } else if (trace.type === "scatter") {
-            if (trace.line && trace.line.color) up["line.color"] = brand(trace.line.color);
-            if (typeof marker.color === "string") up["marker.color"] = brand(marker.color);
-            if (trace.fill === "tozeroy") {
-              up.mode = "lines";
-              up["line.width"] = 2.6;
-              up.fillgradient = [{
-                type: "vertical",
-                colorscale: [[0, "rgba(40, 100, 232, 0)"], [1, "rgba(40, 100, 232, 0.26)"]]
-              }];
-            }
-          }
-          if (Object.keys(up).length) window.Plotly.restyle(el, up, [i]);
-        });
-        var look = { "font.family": "Inter, sans-serif", "font.color": "#52637D" };
-        if (el.layout.xaxis) look["xaxis.showgrid"] = false;
-        if (el.layout.yaxis) {
-          look["yaxis.gridcolor"] = "#E3EAF4";
-          look["yaxis.griddash"] = "dot";
-        }
-        window.Plotly.relayout(el, look);
+        if (window.Plotly) styleChart(el);
       } catch (_) {
-        // chart not ready: leave it as it is
+        // keep the chart as the server drew it
       }
+      el.classList.add("chart-ready"); // shows the chart
     });
   }
 
@@ -276,19 +341,33 @@
     });
   }
 
-  // Phone status bar matches the dark header
-  function paintStatusBar() {
-    var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = smallScreen.matches ? "#101D35" : "#ffffff";
+  // Page buttons sit in the header on laptops and under the title on phones.
+  // The dashboard's Add Product stays in the header on every screen.
+  function placePageActions() {
+    var box = document.getElementById("pageActions");
+    var under = document.getElementById("pageHeadActions");
+    var header = document.querySelector(".header-tools");
+    if (!box || !under || !header || box.querySelector(".stays-in-header")) return;
+    var small = window.matchMedia("(max-width: 991.98px)");
+    function place() {
+      if (small.matches) under.appendChild(box);
+      else header.insertBefore(box, header.querySelector(".header-account"));
+    }
+    place();
+    small.addEventListener("change", place);
   }
 
+  placePageActions();
   initTables();
   initWideTables();
   initStockBars();
   initCards();
   initRecQty();
-  paintStatusBar();
   initFilters();
-  window.addEventListener("load", styleCharts);
+  styleCharts();
+  window.addEventListener("load", function () {
+    if (document.querySelector(".js-plotly-plot:not(.chart-ready)")) styleCharts();
+  });
+  document.addEventListener("ss-theme-change", styleCharts);
   window.addEventListener("load", freeChartScroll);
 })();

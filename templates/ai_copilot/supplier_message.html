@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Supplier Message{% endblock %}
+{% block page_title %}Supplier Message{% endblock %}
+{% block page_subtitle %}Paste what a supplier sent. See what it does to your stock, and what to do now{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/supplier-message.css' %}">{% endblock %}
+
+{% block content %}
+<div class="sm-wrap" id="smWrap" data-read="{% url 'ai_copilot:message_read' %}" data-plan="{% url 'ai_copilot:message_plan' %}"
+     data-order="{% url 'ai_copilot:message_order' %}" data-write="{% url 'ai_copilot:message_write' %}">
+  <section class="panel">
+    <div class="panel-body">
+      <form id="smForm">
+        {% csrf_token %}
+        <label class="form-label" for="smText">Message from the supplier, in any language</label>
+        <textarea class="form-control sm-input" id="smText" maxlength="4000" placeholder="Paste the message here, or add a photo of it"></textarea>
+        <div class="sm-photo" id="smPhoto" hidden><img alt="Photo of the message"><button type="button" aria-label="Remove photo"><i class="bi bi-x-lg"></i></button></div>
+        <div class="sm-row sm-tools">
+          <div class="sm-row">
+            <label class="sm-chip mb-0" role="button" tabindex="0" id="smPick"><i class="bi bi-image me-1"></i>Add photo<input type="file" id="smFile" accept="image/*" hidden></label>
+            {% for example in examples %}<button type="button" class="sm-chip" data-example="{{ example.text }}">Example: {{ example.label }}</button>{% endfor %}
+          </div>
+          <button type="submit" class="btn btn-primary-ss px-4" id="smGo">Read the message</button>
+        </div>
+        <p class="sm-error" id="smError" role="alert" hidden></p>
+      </form>
+    </div>
+  </section>
+
+  <section class="panel" id="smSays" aria-live="polite" hidden>
+    <div class="panel-body">
+      <p class="sm-quote" id="smQuote"></p>
+      <h2 class="sm-headline" id="smHeadline"></h2>
+      <div class="sm-details">
+        <div><label for="smSupplier" data-t="supplier"></label>
+          <select class="form-select" id="smSupplier"><option value=""></option>{% for s in suppliers %}<option value="{{ s.pk }}">{{ s.name }}</option>{% endfor %}</select></div>
+        <div><label for="smEvent" data-t="event"></label>
+          <select class="form-select" id="smEvent">
+            <option value="delay"></option><option value="cannot_supply"></option><option value="price_change"></option><option value="other"></option>
+          </select></div>
+        <div id="smAmountBox"><label for="smAmount" id="smAmountLabel"></label><input class="form-control" type="number" id="smAmount" inputmode="decimal"></div>
+      </div>
+      <p class="sm-hint" id="smHint"></p>
+    </div>
+  </section>
+
+  <div id="smItems" class="sm-wrap"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/supplier-message.js' %}"></script>{% endblock %}

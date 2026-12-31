@@ -86,7 +86,7 @@ class Alert(models.Model):
 
 
 class NotificationPreference(models.Model):
-    """Per-user WhatsApp opt-in and notification routing settings."""
+    """The phone number a user has linked to their account."""
 
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -107,34 +107,3 @@ class NotificationPreference(models.Model):
 
     def __str__(self) -> str:
         return f"Preferences for {self.user.username}"
-
-
-class WhatsAppMessageLog(models.Model):
-    """Audit log for Meta WhatsApp Business Platform Cloud API deliveries."""
-
-    STATUS_TEST_MODE = "TEST_MODE"
-    STATUS_SENT = "SENT"
-    STATUS_FAILED = "FAILED"
-    STATUS_SKIPPED = "SKIPPED"
-
-    STATUS_CHOICES = [
-        (STATUS_TEST_MODE, "Test Mode (Not Sent)"),
-        (STATUS_SENT, "Sent"),
-        (STATUS_FAILED, "Failed"),
-        (STATUS_SKIPPED, "Skipped (No Opt-In)"),
-    ]
-
-    alert = models.ForeignKey(Alert, null=True, blank=True, on_delete=models.SET_NULL, related_name="whatsapp_logs")
-    recipient_phone = models.CharField(max_length=32)
-    template_name = models.CharField(max_length=100, default="supplysage_alert")
-    payload_summary = models.TextField()
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES)
-    http_status = models.IntegerField(null=True, blank=True)
-    error_message = models.CharField(max_length=255, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["-created_at"]
-
-    def __str__(self) -> str:
-        return f"{self.recipient_phone} [{self.status}]"

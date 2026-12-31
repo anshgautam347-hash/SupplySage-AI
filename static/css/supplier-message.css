@@ -1,0 +1,58 @@
+/* Supplier Message page. Colours come from the theme, so light and dark both work. */
+.sm-wrap { max-width: 1080px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.sm-wrap [hidden] { display: none !important; }
+textarea.form-control.sm-input { width: 100%; min-height: 104px; resize: vertical; font-size: 1rem; line-height: 1.55; }
+.sm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.sm-tools { margin-top: 14px; justify-content: space-between; }
+.sm-chip { display: inline-flex; align-items: center; cursor: pointer; border: 1px solid var(--ss-border-strong); background: transparent; color: var(--ss-text-secondary); border-radius: 999px; padding: 6px 14px;
+  font-size: .875rem; font-weight: 500; min-height: 36px; }
+.sm-chip:hover { background: var(--ss-hover); color: var(--ss-text); }
+.sm-photo { position: relative; width: fit-content; max-width: calc(100% - 10px); margin-top: 12px; }
+.sm-photo img { display: block; max-height: 150px; max-width: 100%; border-radius: 10px; border: 1px solid var(--ss-border); }
+.sm-photo button { position: absolute; top: -10px; right: -10px; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--ss-border-strong);
+  background: var(--ss-surface); color: var(--ss-text); line-height: 1; }
+.sm-error { color: var(--ss-danger-fg); margin: 12px 0 0; }
+
+.sm-headline { font-size: clamp(1.25rem, 2.4vw, 1.65rem); font-weight: 700; line-height: 1.35; letter-spacing: -.01em; color: var(--ss-text); margin: 6px 0 0; text-wrap: pretty; }
+.sm-quote { color: var(--ss-text-secondary); margin: 0; }
+.sm-details { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; margin-top: 18px; }
+.sm-details label { font-size: .8125rem; color: var(--ss-text-muted); margin-bottom: 4px; display: block; }
+.sm-hint { font-size: .8125rem; color: var(--ss-text-muted); margin: 10px 0 0; }
+
+.sm-item-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 6px 20px; }
+.sm-name { font-size: 1.125rem; font-weight: 700; margin: 0; color: var(--ss-text); }
+.sm-stock { color: var(--ss-text-muted); font-size: .875rem; }
+.sm-change { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 16px 0 14px; font-variant-numeric: tabular-nums; }
+.sm-figure { display: inline-flex; align-items: baseline; gap: 10px; }
+.sm-change b { font-size: 1.9rem; line-height: 1.1; font-weight: 700; }
+.sm-change .bad { color: var(--ss-danger-fg); }
+.sm-change .good { color: var(--ss-success-fg); }
+.sm-change span { color: var(--ss-text-secondary); font-size: .9375rem; }
+.sm-change i { color: var(--ss-text-muted); }
+
+.sm-strips { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 14px; align-items: center; margin-bottom: 18px; }
+.sm-strips > span { font-size: .875rem; color: var(--ss-text-secondary); }
+.sm-strip { display: flex; gap: 2px; height: 20px; }
+.sm-strip i { flex: 1 1 0; min-width: 0; border-radius: 3px; background: var(--risk); }
+.sm-strip i.ok { background: var(--good); }
+.sm-axis { grid-column: 2; display: flex; justify-content: space-between; font-size: .8125rem; color: var(--ss-text-muted); }
+
+.sm-order { border-top: 1px solid var(--ss-border); padding: 14px 0 0; margin-top: 14px; }
+.sm-order-main { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 20px; }
+.sm-order-text { min-width: 0; flex: 1 1 300px; color: var(--ss-text); }
+.sm-order-text small { display: block; color: var(--ss-text-muted); font-size: .8125rem; margin-top: 2px; }
+.sm-reply { margin-top: 14px; display: grid; gap: 10px; }
+.sm-reply textarea.form-control { min-height: 104px; line-height: 1.55; }
+.sm-reply select { width: auto; min-width: 130px; }
+.sm-safe { color: var(--ss-text-secondary); margin: 0; }
+.sm-busy { opacity: .55; pointer-events: none; }
+
+@media (max-width: 767.98px) {
+  .sm-details { grid-template-columns: minmax(0, 1fr); }
+  .sm-strips { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .sm-axis { grid-column: 1; }
+  .sm-strips > span:not(:first-child) { margin-top: 8px; }
+  .sm-tools .btn-primary-ss, .sm-order .btn { flex: 1 1 auto; min-height: 44px; }
+  .sm-tools .btn-primary-ss { width: 100%; }
+  .sm-chip { min-height: 44px; }
+}

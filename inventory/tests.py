@@ -168,7 +168,7 @@ class InventoryCRUDViewTests(TestCase):
                 "reorder_level": 20,
                 "unit_price": "9.50",
                 "average_daily_demand": "6.00",
-                "supplier": self.supplier.pk,
+                "supplier_name": self.supplier.name,
                 "supplier_lead_time_days": 5,
             },
         )
@@ -192,7 +192,7 @@ class InventoryCRUDViewTests(TestCase):
                 "reorder_level": 20,
                 "unit_price": "10.00",
                 "average_daily_demand": "6.00",
-                "supplier": self.supplier.pk,
+                "supplier_name": self.supplier.name,
                 "supplier_lead_time_days": 5,
             },
         )

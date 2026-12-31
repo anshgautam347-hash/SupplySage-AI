@@ -4,7 +4,6 @@
 {% block page_subtitle %}Deduplicated operational risk, shortage, and shipment delay notifications{% endblock %}
 
 {% block page_actions %}
-  <a href="{% url 'alerts:preferences' %}" class="btn btn-outline-secondary btn-sm">WhatsApp Settings</a>
   <form method="post" action="{% url 'alerts:scan' %}" class="m-0">{% csrf_token %}<button type="submit" class="btn btn-primary-ss btn-sm">Run Risk Scan</button></form>
 {% endblock %}
 
@@ -42,7 +41,6 @@
               <td class="cell-secondary">{{ a.get_alert_type_display }}</td>
               <td class="cell-secondary tabular-nums">{{ a.created_at|date:"Y-m-d H:i" }}</td>
               <td class="text-end text-nowrap">
-                <form method="post" action="{% url 'alerts:whatsapp' a.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm py-0 px-2" title="Send WhatsApp notification"><i class="bi bi-whatsapp"></i></button></form>
                 {% if not a.is_acknowledged %}
                   <form method="post" action="{% url 'alerts:acknowledge' a.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-outline-primary btn-sm py-0 px-2">Ack</button></form>
                 {% else %}
