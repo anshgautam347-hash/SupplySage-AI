@@ -42,8 +42,9 @@ FILLER = set(
     "काय कोण कोणता कोणती कोणते कोणाचा आहे आहेत का मला सांगा सांग दाखवा दाखव द्या चा ची चे च्या ला साठी नाव किती कधी केव्हा आणि "
     "त्या या त्याचा त्याची त्याचे त्याला याचा याची याचे करू करावे करायचे होईल आता आज नग कृपया एका "
     "kay kon konta konti konte ahe ahet aahe ka mala sang sanga dakhva cha chi che la sathi nav kiti kadhi kevha tyacha tyachi "
-    "tyache karu karave nag".split()
+    "tyache karu karave nag bol bola naav nave नावे नावं बोल बोला".split()
 )
+ALL = {"list", "all", "sagle", "sagale", "saglya", "sarva", "सर्व", "सगळे", "सगळ्या"}
 POINTS_BACK = r"\b(it|its|this|that|tyacha|tyachi|tyache)\b|त्या(चा|ची|चे|ला)|या(चा|ची|चे|ला)"
 HOW_WORDS = r"calculat\w*|comput\w*|work(ed|s)? (it |this |that )?out|कसे काढले|कसं काढलं|कशी काढली|हिशोब|kase kadhle|hishob"
 HOW_TOPICS = [
@@ -52,7 +53,21 @@ HOW_TOPICS = [
 ]
 
 
+# "If there are 6 suppliers, why do you show 4?" The number is checked against the real count.
+CLAIM = r"(?<![\w.])(\d{1,5})\s+(suppliers?|products?|पुरवठादार|सप्लायर\S*|उत्पादन\S*|प्रॉडक्ट\S*)"
+CLAIMED = r"\b(there (are|is|were)|have|has|had|why|only|but|added|should|ahet|aahet|mag|ka)\b|आहेत|मग|फक्त|का(?!\S)"
+NOT_A_CLAIM = r"\b(top|best|first|last|worst|order|reorder|buy|sold|received|units?|days?|if we|what if)\b|ऑर्डर|विकल|मिळाल"
+
+
 # ---------- understanding ----------
+
+def _claimed_count(text):
+    found = re.search(CLAIM, text)
+    if not found or not re.search(CLAIMED, text) or re.search(NOT_A_CLAIM, text):
+        return None
+    of_products = re.match(r"product|उत्पादन|प्रॉडक्ट", found.group(2))
+    return {"intent": "quick_fact", "facts": ["all_products" if of_products else "all_suppliers"], "claimed": int(found.group(1))}
+
 
 def _take_product(text, products):
     """Find the products named in the text. Returns them with the rest of the text."""
@@ -108,6 +123,8 @@ def read(question, workspace=None, last_product=""):
     text = re.sub(r"'s\b|s'(?=\s)", " ", text)
     text = " ".join(re.sub(r"[^\w\s\u0900-\u097F()&.-]|[.](?=\s|$)", " ", text).split())
     named, rest = _take_product(text, products)
+    if not named and (claim := _claimed_count(text)):
+        return claim
     if len(named) > 1:
         return None
     product, supplier = (named[0] if named else None), None
@@ -129,8 +146,8 @@ def read(question, workspace=None, last_product=""):
             facts.append(fact)
             rest = shorter
     extra = set(rest.split()) - FILLER
-    if not product and not supplier and "supplier" in facts and "suppliers" in text and set(facts) <= {"supplier", "stock"}:
-        return {"intent": "quick_fact", "facts": ["all_suppliers"]} if extra <= {"list", "all"} else None
+    if not product and not supplier and "supplier" in facts and ("suppliers" in text or extra & ALL) and set(facts) <= {"supplier", "stock"}:
+        return {"intent": "quick_fact", "facts": ["all_suppliers"]} if extra <= ALL else None
     if extra:
         return None  # it says something more, so let Gemini read the whole question
 
@@ -138,7 +155,8 @@ def read(question, workspace=None, last_product=""):
         wanted = next((p for p in products if p.sku == last_product), None) if last_product else None
         short = len(text.split()) <= 3 and set(facts) <= SUPPLIER_FACTS | {"supplier", "price", "sku", "category"}  # "supplier name?"
         if not facts or not wanted or not (short or re.search(POINTS_BACK, question.lower())):
-            return None
+            # "supplier names", with no product in sight, asks for all of them
+            return {"intent": "quick_fact", "facts": ["all_suppliers"]} if facts == ["supplier"] else None
         product = wanted
     if not facts:
         if explain:
@@ -251,18 +269,26 @@ def _product_sentence(fact, product, plan):
     return tr("You have {units} of {name}.", units=units, name=name), units, []
 
 
-def _whole_workspace(fact, products, suppliers):
+def _whole_workspace(fact, products, suppliers, claimed=None, workspace=None):
     if fact == "all_suppliers":
-        rows, title = suppliers, tr("You have {things}.", things=say.count(len(suppliers), "supplier"))
+        rows, things = suppliers, say.count(len(suppliers), "supplier")
     elif fact == "total_value":
         value = say.money(sum(p.current_stock * p.unit_price for p in products))
         return tr("All your stock is worth {value}.", value=value), value, []
     else:
-        rows, title = products, tr("You have {things}.", things=say.count(len(products), "product"))
+        rows, things = products, say.count(len(products), "product")
+    title = tr("You have {things}.", things=things)
+    if claimed is not None and claimed != len(rows):
+        title = tr("You have {things}, not {claimed}.", things=things, claimed=claimed)
+        if claimed > len(rows) and workspace is not None:
+            title += " " + tr("I can only see {account}. If you added more in another account, they are not counted here.",
+                              account=workspace.name)
+    elif claimed is not None:
+        title = tr("Yes, you have {things}.", things=things)
     return title, "", [row.name for row in rows[:30]] + ([tr("and {n} more", n=len(rows) - 30)] if len(rows) > 30 else [])
 
 
-def answer_facts(facts, product=None, supplier=None, workspace=None, explain=False):
+def answer_facts(facts, product=None, supplier=None, workspace=None, explain=False, claimed=None):
     products, suppliers = Product.objects.order_by("name"), Supplier.objects.order_by("name")
     if workspace is not None:
         products, suppliers = products.filter(workspace=workspace), suppliers.filter(workspace=workspace)
@@ -275,7 +301,7 @@ def answer_facts(facts, product=None, supplier=None, workspace=None, explain=Fal
         elif supplier:
             text, key = _supplier_sentence(fact, supplier, [p.name for p in products if p.supplier_id == supplier.id])
         else:
-            text, key, rows = _whole_workspace(fact, list(products), list(suppliers))
+            text, key, rows = _whole_workspace(fact, list(products), list(suppliers), claimed, workspace)
             lines += rows
         if text not in sentences:
             sentences.append(text)

@@ -62,6 +62,7 @@ def validate_intent(data):
         clean["facts"] = [f for f in facts if f in FACTS] if isinstance(facts, list) else []
         clean["supplier"] = str(data.get("supplier") or "").strip()
         clean["explain"] = data.get("explain") is True
+        clean["claimed"] = data["claimed"] if type(data.get("claimed")) is int else None
         if not clean["facts"]:
             if not product:
                 raise ValueError(tr("Sorry, I didn't catch that. Could you say it another way?"))

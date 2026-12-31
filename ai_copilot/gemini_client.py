@@ -50,16 +50,20 @@ def _generate(client, model, contents):
             raise
 
 
-def ask_gemini(prompt, audio=None):
+def ask_gemini(prompt, audio=None, image=None):
     """
     The only function that calls Gemini. Returns the model's raw JSON text reply.
-    audio is an optional WAV recording of the question.
+    audio is an optional WAV recording of the question, image an optional (bytes, mime type) photo.
     """
     if not settings.GEMINI_API_KEY:
         raise RuntimeError("GEMINI_API_KEY is not set in .env")
 
     client = _client(settings.GEMINI_API_KEY)
-    contents = [prompt, types.Part.from_bytes(data=audio, mime_type="audio/wav")] if audio else prompt
+    contents = prompt
+    if audio:
+        contents = [prompt, types.Part.from_bytes(data=audio, mime_type="audio/wav")]
+    elif image:
+        contents = [prompt, types.Part.from_bytes(data=image[0], mime_type=image[1])]
     configured = getattr(settings, "GEMINI_MODEL", "") or ""
     models = ([configured] if configured else []) + [
         m for m in FALLBACK_MODELS if m != configured

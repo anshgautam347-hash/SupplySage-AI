@@ -476,3 +476,22 @@ class ShortAnswerTests(OneSensorCase):
             for by, order in RANKED_BY:
                 answer_ranking(by, order, self.workspace)
         self.assertEqual((language.missing, idle.pk is not None), (set(), True))
+
+    def test_supplier_lists_and_wrong_counts(self):
+        for question, expected in (
+            ("Supplier che nav bol", "तुमच्याकडे 1 पुरवठादार आहेत."), ("sagle supplier sang", "तुमच्याकडे 1 पुरवठादार आहेत."),
+            ("If there are 6 suppliers then why you give 4 products", "You have 1 supplier, not 6."),
+            ("Do we have 1 supplier?", "Yes, you have 1 supplier."), ("why only 3 products?", "You have 1 product, not 3."),
+        ):
+            data, used_ai = self._ask(question)
+            self.assertTrue(data["explanation"].startswith(expected), (question, data["explanation"]))
+            self.assertEqual((data["lines"], used_ai), (["Sensor"] if "products?" in question else ["Fast Parts"], False))
+        for question in ("top 3 suppliers", "should I order 5 products", "sold 5 products"):
+            self.assertTrue(self._ask(question, gemini={"intent": "supplier_performance"})[1], question)
+
+    def test_best_supplier_comes_first(self):
+        from suppliers.services import get_all_supplier_performance
+        for name, score in (("Weak Co", 80), ("Strong Co", 94)):
+            Supplier.objects.create(workspace=self.workspace, name=name, contact_person="A", email="a@example.com", phone="1", location="X",
+                                    average_delivery_time=5, reliability_score=Decimal(score))
+        self.assertEqual([m.supplier.name for m in get_all_supplier_performance(self.workspace)], ["Strong Co", "Fast Parts", "Weak Co"])

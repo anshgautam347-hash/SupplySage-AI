@@ -17,6 +17,7 @@ ROMAN_MARATHI = set(
     "kadhi kevha kiti sampel sampnar sampto samptoy sampat ahe aahe ahet aahet kay kaay karu karave karayche "
     "sathi mala malaa dakhva dakhav sanga sang konta konte konti pahije kami shillak magvu magvayche magavu "
     "magva yojana purvathadar namaskar dhanyavad dhanyawad maza majha majhya aaplya konakadun vikle vikale "
+    "che cha chya nav naav nave bol bola kon kuthe kasa kase kashi mag aani ani amche aamche tumche "
     "milale dhoka jokhim ushir saglya sagle bachav bhav kimat nahi nako hoy".split()
 )
 
@@ -257,6 +258,10 @@ TRANSLATIONS.update({
         "{point} सुरक्षित पातळी - {position} साठ्यात किंवा वाटेत असलेले + {batch} (एका वेळी मागवायला परवडणारे) = सुमारे {amount}.",
     "You have {units} of {name}.": "तुमच्याकडे {name} चे {units} आहेत.",
     "You have {things}.": "तुमच्याकडे {things} आहेत.",
+    "You have {things}, not {claimed}.": "तुमच्याकडे {things} आहेत, {claimed} नाहीत.",
+    "Yes, you have {things}.": "हो, तुमच्याकडे {things} आहेत.",
+    "I can only see {account}. If you added more in another account, they are not counted here.":
+        "मला फक्त {account} मधील माहिती दिसते. दुसऱ्या अकाउंटमध्ये आणखी जोडले असतील, तर ते इथे मोजलेले नाहीत.",
     "All your stock is worth {value}.": "तुमच्या सर्व साठ्याची किंमत {value} आहे.",
     "There is nothing to compare yet.": "अजून तुलना करण्यासारखे काही नाही.",
     "{name} has the highest price: {value} per unit.": "{name} सर्वात महाग आहे: एका नगाला {value}.",
@@ -276,4 +281,27 @@ TRANSLATIONS.update({
     'I can\'t find one supplier called "{name}". Your suppliers: {names}': '"{name}" नावाचा पुरवठादार सापडला नाही. तुमचे पुरवठादार: {names}',
     "I compare your live stock with expected daily sales and your supplier's delivery time. Every number is calculated from your own data.":
         "मी तुमचा सध्याचा साठा, रोजची अपेक्षित विक्री आणि पुरवठादाराला माल द्यायला लागणारा वेळ यांची तुलना करतो. प्रत्येक आकडा तुमच्याच माहितीवरून काढला जातो.",
+})
+
+# Supplier messages (supplier_message.py)
+TRANSLATIONS.update({
+    "This message does not change your stock plan.": "या मेसेजमुळे तुमच्या साठ्याच्या नियोजनात बदल होत नाही.",
+    "Which supplier sent this?": "हा मेसेज कोणत्या पुरवठादाराने पाठवला?",
+    "How many days late will it be?": "माल किती दिवस उशिरा येईल?",
+    "By how many percent does the price change?": "किंमत किती टक्क्यांनी बदलेल?",
+    "You do not buy any products from {supplier} yet.": "तुम्ही सध्या {supplier} कडून एकही उत्पादन घेत नाही.",
+    "{supplier} will be {days} late.": "{supplier} चा माल {days} उशिरा येईल.",
+    "Your stock can last until then, so you do not need to do anything.": "तोपर्यंत तुमचा साठा पुरेल, त्यामुळे काहीही करण्याची गरज नाही.",
+    "{name} will run out and you would be {units} short.": "{name} चा साठा संपेल आणि {units} कमी पडतील.",
+    "{n} products will run out. The biggest problem is {name}, {units} short.": "{n} उत्पादने संपतील. सर्वात मोठी अडचण {name} ची आहे, {units} कमी पडतील.",
+    "The plan below cuts that to {units}.": "खालील योजनेमुळे ही कमतरता {units} इतकीच राहील.",
+    "{supplier} cannot send your goods.": "{supplier} तुमचा माल पाठवू शकत नाही.",
+    "Here is who can supply each product instead.": "त्याऐवजी प्रत्येक उत्पादन कोण देऊ शकेल ते खाली पाहा.",
+    "No other supplier for these products is saved yet. Add one on the Suppliers page.":
+        "या उत्पादनांसाठी दुसरा पुरवठादार सेव्ह केलेला नाही. Suppliers पेजवर एक जोडा.",
+    "None of your products need a new supplier right now.": "सध्या कोणत्याही उत्पादनासाठी नवीन पुरवठादाराची गरज नाही.",
+    "{supplier} is raising prices by {percent}%.": "{supplier} किंमत {percent}% ने वाढवत आहे.",
+    "{supplier} is lowering prices by {percent}%.": "{supplier} किंमत {percent}% ने कमी करत आहे.",
+    "Your next orders would cost {amount} more.": "तुमच्या पुढच्या ऑर्डरसाठी {amount} जास्त खर्च येईल.",
+    "Your next orders would cost {amount} less.": "तुमच्या पुढच्या ऑर्डरसाठी {amount} कमी खर्च येईल.",
 })

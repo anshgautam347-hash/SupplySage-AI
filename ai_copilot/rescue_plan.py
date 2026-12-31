@@ -4,6 +4,7 @@ Stockout rescue plan: what to do when an item runs out before its next delivery.
 Every number comes from live workspace data. Nothing here calls Gemini, and
 nothing is ordered automatically.
 """
+import copy
 import math
 
 from django.utils import timezone
@@ -34,8 +35,11 @@ def _simulate(stock, demand, horizon, arrivals):
     return unmet, short_days
 
 
-def _incoming(product, horizon):
-    """Open purchase orders with a delivery date inside the horizon, plus overdue units."""
+def _incoming(product, horizon, delay=0):
+    """
+    Open purchase orders with a delivery date inside the horizon, plus overdue units.
+    delay moves the orders of the usual supplier that many days later.
+    """
     today = timezone.localdate()
     arrivals, overdue = [], 0
     for po in PurchaseOrder.objects.filter(product=product, status__in=OPEN_PO_STATUSES):
@@ -44,17 +48,24 @@ def _incoming(product, horizon):
         if po.expected_delivery_date is None or po.expected_delivery_date < today:
             overdue += po.outstanding_quantity
             continue
-        day = (po.expected_delivery_date - today).days
+        day = (po.expected_delivery_date - today).days + (delay if po.supplier_id == product.supplier_id else 0)
         if day < horizon:
             arrivals.append((day, po.outstanding_quantity))
     return arrivals, overdue
 
 
-def _situation(product):
+def with_delay(product, days):
+    """The same product, not saved, as if its usual supplier needs this many extra days."""
+    late = copy.copy(product)
+    late.supplier_lead_time_days = int(product.supplier_lead_time_days) + days
+    return late
+
+
+def _situation(product, delay=0):
     opt = calculate_inventory_optimization(product)
     demand = opt.effective_daily_demand
     lead = max(1, int(product.supplier_lead_time_days))
-    arrivals, overdue = _incoming(product, lead)
+    arrivals, overdue = _incoming(product, lead, delay)
     unmet, short_days = _simulate(opt.available_stock, demand, lead, arrivals)
     return {
         "opt": opt, "demand": demand, "lead": lead, "arrivals": arrivals,
@@ -98,8 +109,11 @@ def _most_urgent(workspace):
     return ranked[0][1], ranked[0][2], len(ranked)
 
 
-def build_rescue_plan(product=None, workspace=None):
-    """Compare ways to survive the gap before the next delivery and suggest one."""
+def build_rescue_plan(product=None, workspace=None, delay=0):
+    """
+    Compare ways to survive the gap before the next delivery and suggest one.
+    delay is the extra days a late supplier has announced for this product.
+    """
     source = "SupplySage Rescue Planner"
     at_risk_count = None
     if product is None:
@@ -111,7 +125,8 @@ def build_rescue_plan(product=None, workspace=None):
                 "options": [], "steps": [], "calculation_source": source,
             }
     else:
-        situation = _situation(product)
+        product = with_delay(product, delay) if delay else product
+        situation = _situation(product, delay)
 
     opt, demand, lead = situation["opt"], situation["demand"], situation["lead"]
     price = float(product.unit_price)
@@ -142,7 +157,7 @@ def build_rescue_plan(product=None, workspace=None):
                                   "cover the {lead} a new order would take.", name=product.name, lead=_days(lead))}
 
     options = [{
-        "option": tr("Only order from usual supplier"),
+        "option": tr("Only order from usual supplier"), "supplier_id": product.supplier_id,
         "arrives_in_days": lead, "quantity": opt.recommended_order_quantity,
         "units_short": base["units_short"], "days_short": situation["short_days"],
         "order_value": round(opt.recommended_order_quantity * price, 2),
@@ -167,7 +182,7 @@ def build_rescue_plan(product=None, workspace=None):
         )
         bridges.append({
             "option": tr("Bridge order from {supplier}", supplier=ranked.supplier.name),
-            "supplier_name": ranked.supplier.name,
+            "supplier_id": ranked.supplier.id, "supplier_name": ranked.supplier.name,
             "supplier_score": ranked.composite_score,
             "why_this_supplier": fit,
             "known_fit": fit != tr("They have no items recorded yet."),

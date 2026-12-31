@@ -63,6 +63,7 @@ Examples:
 - "How many Sensor should I order and what is the supplier's phone number?" -> quick_fact, product "Sensor", facts ["order_quantity", "phone"]
 - "What does Apex supply?" -> quick_fact, supplier "Apex", facts ["supplier"]
 - "How many suppliers do we have?" -> quick_fact, facts ["all_suppliers"]
+- "If there are 6 suppliers, why do you show 4?" -> quick_fact, facts ["all_suppliers"], claimed 6
 - "Which product is the most expensive?" -> find_best, by "price", order "highest"
 - "Show me everything about Sensor stock" -> stock_status with product "Sensor"
 - "What is short right now?" -> stock_status with no product
@@ -75,6 +76,7 @@ Keys:
 "product": product name or SKU (required for explain_risk, simulate, compare_strategies; optional for the others)
 "supplier": supplier name (quick_fact about a supplier)
 "facts": list for quick_fact, only from: "supplier", "phone", "email", "location", "delivery_days", "reliability", "price", "stock", "days_left", "order_quantity", "value", "reorder_level", "category", "sku", "daily_demand", "all_products", "all_suppliers", "total_value"
+"claimed": the number of suppliers or products the person says there are, only when they state one
 "explain": true only if the person also asks how the number is calculated
 "by": for find_best, one of "price", "stock", "value", "days_left", "daily_demand", "delivery_days", "reliability"
 "order": for find_best, "highest" or "lowest"
@@ -235,7 +237,7 @@ def answer(question, workspace=None, understood=None, last_product=""):
             supplier = _find_supplier(intent["supplier"], workspace)
         if not product and not supplier and not set(intent["facts"]) & {"all_products", "all_suppliers", "total_value"}:
             raise ValueError(tr("Which product do you mean? Say its name or code, for example Sensor."))
-        return answer_facts(intent["facts"], product, supplier, workspace, intent.get("explain"))
+        return answer_facts(intent["facts"], product, supplier, workspace, intent.get("explain"), intent.get("claimed"))
 
     if intent_name == "rescue_plan":
         product = resolve_product(intent["product"], workspace=workspace) if intent.get("product") else None

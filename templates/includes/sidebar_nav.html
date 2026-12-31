@@ -51,6 +51,9 @@
   <a class="nav-link {% if active_nav == 'ai_copilot' %}active{% endif %}" href="{% url 'ai_copilot:index' %}" title="AI Copilot">
     <i class="bi bi-chat-square-text"></i><span class="nav-label">AI Copilot</span>
   </a>
+  <a class="nav-link {% if active_nav == 'supplier_message' %}active{% endif %}" href="{% url 'ai_copilot:message' %}" title="Supplier Message">
+    <i class="bi bi-envelope-paper"></i><span class="nav-label">Supplier Message</span>
+  </a>
   <a class="nav-link {% if active_nav == 'alerts' %}active{% endif %}" href="{% url 'alerts:centre' %}" title="Alert Centre">
     <i class="bi bi-bell"></i><span class="nav-label">Alert Centre</span>
   </a>

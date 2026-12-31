@@ -51,12 +51,17 @@ SupplySage AI is an enterprise-style Django supply chain intelligence and decisi
    - Supports inventory status, forecasting, risk, and simulation-related queries.
    - Uses structured intents with backend calculations rather than relying on AI-generated numerical results.
 
-8. **Authentication and Multi-User Access (`/accounts/`)**
+8. **Supplier Message (`/ai-copilot/supplier-message/`)**
+   - Paste a supplier's message in any language, or add a photo of it. Gemini reads who sent it and what changed: a delay, no supply, or a new price.
+   - Python works out which products run short, compares waiting with a backup plan, and prepares draft purchase orders for a manager to approve.
+   - Gemini writes the reply in English, Marathi or Hindi. Python fills in every number, so the AI never invents a quantity or date.
+
+9. **Authentication and Multi-User Access (`/accounts/`)**
    - User registration and login.
    - Authenticated access to business features.
    - User-specific inventory and supplier management.
 
-9. **REST API (`/api/v1/`)**
+10. **REST API (`/api/v1/`)**
    - Django REST Framework endpoints for products, suppliers, forecasting, risk, and simulation.
    - Session-based authentication for protected operations.
 
@@ -181,7 +186,6 @@ Check the corresponding Django views and API modules for the exact request and r
 
 ## Future Development Roadmap
 
-<<<<<<< HEAD
 - Advanced demand forecasting models.
 - Multi-warehouse inventory management.
 - Cost-aware procurement optimization.
@@ -192,8 +196,3 @@ Check the corresponding Django views and API modules for the exact request and r
 ## Project Goal
 
 SupplySage AI aims to make supply chain decisions more proactive, explainable, and data-driven by bringing inventory visibility, demand forecasting, supplier risk analysis, disruption simulation, and AI-assisted decision support into one platform.
-=======
-- Advanced time-series models (e.g., gradient boosting, SARIMAX)
-- Cost-aware multi-echelon procurement optimization
-- PostgreSQL production database configuration and JWT API auth
->>>>>>> fbbd0a36af29e6e37c97ccf88608ef834bb32171
