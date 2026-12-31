@@ -1,14 +1,16 @@
 import io
 import json
+import re
 import zipfile
 from decimal import Decimal
+from unittest.mock import patch
 
 import openpyxl
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from suppliers.models import Supplier
@@ -473,11 +475,72 @@ class InventoryImportOnboardingAndStockOpsTests(TestCase):
             "Suppliers are auto-created or updated in Suppliers on import.",
         )
 
-        # Uploading a PNG returns HTTP 200 with graceful error message.
+        # Uploading a PNG without GEMINI_API_KEY returns HTTP 200 with a clear message.
         png_upload = SimpleUploadedFile("image.png", b"\x89PNG\r\n\x1a\n\x00\x00", content_type="image/png")
-        post_resp = self.client.post(url, {"stage": "preview", "import_file": png_upload})
+        with override_settings(GEMINI_API_KEY=""):
+            post_resp = self.client.post(url, {"stage": "preview", "import_file": png_upload})
         self.assertEqual(post_resp.status_code, 200)
-        self.assertContains(post_resp, "not a supported tabular file")
+        self.assertContains(post_resp, "GEMINI_API_KEY")
+
+    @override_settings(GEMINI_API_KEY="test-key-not-real")
+    @patch("inventory.importers.ask_gemini_media")
+    def test_image_table_extraction_preview_and_commit_reuses_json(self, mock_vision):
+        png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRfake"
+        mock_vision.return_value = json.dumps({
+            "is_tabular": True,
+            "reason": "",
+            "rows": [
+                {
+                    "product_name": "Photo Sensor",
+                    "category": "Electronics",
+                    "current_stock": 18,
+                    "supplier_name": "Vision Supply Co",
+                }
+            ],
+        })
+
+        self.client.force_login(self.user)
+        url = reverse("inventory:import")
+        upload = SimpleUploadedFile("table.png", png_bytes, content_type="image/png")
+        preview_resp = self.client.post(url, {"stage": "preview", "duplicate_mode": "skip", "import_file": upload})
+        self.assertEqual(preview_resp.status_code, 200)
+        self.assertContains(preview_resp, "Photo Sensor")
+        self.assertContains(preview_resp, "Vision Supply Co")
+        self.assertContains(preview_resp, "AI vision")
+        self.assertEqual(mock_vision.call_count, 1)
+
+        html = preview_resp.content.decode()
+        payload_match = re.search(r'name="encoded_payload" value="([^"]+)"', html)
+        fmt_match = re.search(r'name="payload_format" value="([^"]+)"', html)
+        self.assertIsNotNone(payload_match)
+        self.assertEqual(fmt_match.group(1), "json")
+
+        commit_resp = self.client.post(
+            url,
+            {
+                "stage": "commit",
+                "file_name": "table.png",
+                "duplicate_mode": "skip",
+                "payload_format": "json",
+                "encoded_payload": payload_match.group(1),
+            },
+            follow=True,
+        )
+        self.assertEqual(commit_resp.status_code, 200)
+        # Commit must NOT call Gemini a second time.
+        self.assertEqual(mock_vision.call_count, 1)
+        prod = Product.objects.get(workspace=self.workspace, name="Photo Sensor")
+        sup = Supplier.objects.get(workspace=self.workspace, name="Vision Supply Co")
+        self.assertEqual(prod.supplier_id, sup.id)
+        self.assertEqual(prod.current_stock, 18)
+        self.assertEqual(prod.reorder_level, 10)
+        self.assertEqual(prod.supplier_lead_time_days, 7)
+
+        # Non-tabular image reply fails gracefully.
+        mock_vision.return_value = json.dumps({"is_tabular": False, "reason": "landscape photo", "rows": []})
+        res = parse_and_validate_bytes(file_name="cat.jpg", raw_bytes=b"\xff\xd8\xff\xe0", workspace=self.workspace)
+        self.assertIn("No readable inventory table", res.fatal_error)
+        self.assertIn("landscape photo", res.fatal_error)
 
     def test_onboarding_sample_dataset_stays_isolated_to_workspace(self):
         other_user = User.objects.create_user(username="other", password="StrongPassword!123")

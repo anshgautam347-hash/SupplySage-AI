@@ -24,9 +24,11 @@ from xml.etree import ElementTree as ET
 
 import numpy as np
 import openpyxl
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from ai_copilot.gemini_client import ask_gemini_media
 from forecasting.models import DemandRecord
 from suppliers.models import Supplier
 
@@ -138,6 +140,8 @@ class ImportPreview:
     errors: List[Dict[str, Any]] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
     fatal_error: str = ""
+    extracted_rows_json: bytes = b""
+    source_is_image: bool = False
 
     @property
     def create_count(self) -> int:
@@ -520,6 +524,99 @@ def _read_json_rows(raw_bytes: bytes) -> tuple[List[str], List[tuple[int, Dict[s
     return raw_headers_seen, rows
 
 
+_IMAGE_EXTENSION_MIMES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
+
+_IMAGE_EXTRACTION_PROMPT = (
+    "You are extracting structured inventory data from an uploaded image.\n"
+    "Determine whether the image contains a readable table, spreadsheet, invoice line items, "
+    "or structured list of inventory products.\n"
+    "Return ONLY valid JSON with this exact schema:\n"
+    "{\n"
+    '  "is_tabular": true or false,\n'
+    '  "reason": "short explanation if false or empty",\n'
+    '  "rows": [\n'
+    "    {\n"
+    '      "product_name": "string",\n'
+    '      "category": "string",\n'
+    '      "current_stock": number or string,\n'
+    '      "supplier_name": "string",\n'
+    '      "sku": "optional string",\n'
+    '      "reorder_level": "optional number or blank",\n'
+    '      "unit_price": "optional number or blank",\n'
+    '      "average_daily_demand": "optional number or blank",\n'
+    '      "supplier_lead_time_days": "optional integer or blank",\n'
+    '      "supplier_contact_person": "optional string",\n'
+    '      "supplier_email": "optional string",\n'
+    '      "supplier_phone": "optional string",\n'
+    '      "supplier_location": "optional string"\n'
+    "    }\n"
+    "  ]\n"
+    "}\n"
+    "Map synonym headers cleanly (e.g., product/item/name -> product_name, "
+    "stock/qty/quantity -> current_stock, supplier/vendor -> supplier_name). "
+    "Do NOT invent products or values that are not present in the image; leave missing optional fields as empty strings. "
+    "If the image has no readable product table, set is_tabular to false and rows to []."
+)
+
+
+def _detect_image_mime(file_name: str, raw_bytes: bytes) -> Optional[str]:
+    if raw_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if raw_bytes.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if raw_bytes.startswith(b"RIFF") and raw_bytes[8:12] == b"WEBP":
+        return "image/webp"
+    lower = (file_name or "").lower()
+    for ext, mime in _IMAGE_EXTENSION_MIMES.items():
+        if lower.endswith(ext):
+            return mime
+    return None
+
+
+def _read_image_rows(raw_bytes: bytes, mime_type: str) -> tuple[List[str], List[tuple[int, Dict[str, str]]], bytes]:
+    if not getattr(settings, "GEMINI_API_KEY", ""):
+        raise ValueError(
+            "Image table extraction requires GEMINI_API_KEY to be configured "
+            "(in .env locally or Render environment variables). "
+            "Alternatively, upload a CSV, TSV, XLSX, XLS, ODS, or JSON file."
+        )
+
+    try:
+        reply_text = ask_gemini_media(_IMAGE_EXTRACTION_PROMPT, raw_bytes, mime_type)
+    except RuntimeError as exc:
+        raise ValueError(f"Could not analyze image for table data: {exc}") from exc
+
+    try:
+        payload = json.loads(reply_text)
+    except json.JSONDecodeError as exc:
+        raise ValueError("Image analysis returned unreadable data. Please retry or upload a CSV/XLSX file.") from exc
+
+    if not isinstance(payload, dict) or not payload.get("is_tabular"):
+        reason = ""
+        if isinstance(payload, dict) and payload.get("reason"):
+            reason = f" ({str(payload['reason']).strip()})"
+        raise ValueError(
+            f"No readable inventory table was found in the uploaded image{reason}. "
+            "Upload a clear table screenshot or a CSV, TSV, XLSX, XLS, ODS, or JSON file."
+        )
+
+    raw_records = payload.get("rows")
+    if not isinstance(raw_records, list) or not raw_records:
+        raise ValueError(
+            "No inventory rows could be extracted from the uploaded image. "
+            "Upload a clearer table image or a CSV, TSV, XLSX, XLS, ODS, or JSON file."
+        )
+
+    extracted_bytes = json.dumps(raw_records, ensure_ascii=False).encode("utf-8")
+    headers, rows = _read_json_rows(extracted_bytes)
+    return headers, rows, extracted_bytes
+
+
 def _read_rows_from_bytes(file_name: str, raw_bytes: bytes) -> tuple[List[str], List[tuple[int, Dict[str, str]]]]:
     if not raw_bytes:
         raise ValueError("Uploaded file is empty.")
@@ -698,6 +795,7 @@ def parse_and_validate_bytes(
     raw_bytes: bytes,
     workspace,
     duplicate_mode: str = InventoryImportJob.MODE_SKIP,
+    payload_format: str = "",
 ) -> ImportPreview:
     """Validate file, normalized headers, defaults, SKU generation, and supplier sync preview."""
     if duplicate_mode not in (InventoryImportJob.MODE_SKIP, InventoryImportJob.MODE_UPDATE):
@@ -719,8 +817,20 @@ def parse_and_validate_bytes(
             fatal_error="File exceeds the 5 MB upload limit.",
         )
 
+    extracted_rows_json = b""
+    source_is_image = False
+
     try:
-        headers, rows = _read_rows_from_bytes(file_name, raw_bytes)
+        if payload_format == "json":
+            headers, rows = _read_json_rows(raw_bytes)
+            source_is_image = _detect_image_mime(file_name, b"") is not None
+        else:
+            image_mime = _detect_image_mime(file_name, raw_bytes)
+            if image_mime is not None:
+                headers, rows, extracted_rows_json = _read_image_rows(raw_bytes, image_mime)
+                source_is_image = True
+            else:
+                headers, rows = _read_rows_from_bytes(file_name, raw_bytes)
     except ValueError as exc:
         return ImportPreview(
             file_name=file_name,
@@ -735,7 +845,7 @@ def parse_and_validate_bytes(
             total_rows=0,
             fatal_error=(
                 "Uploaded file could not be parsed. "
-                "Please upload a valid CSV, TSV, XLSX, XLS, ODS, or JSON file."
+                "Please upload a valid CSV, TSV, XLSX, XLS, ODS, JSON, or tabular image file."
             ),
         )
 
@@ -760,7 +870,13 @@ def parse_and_validate_bytes(
         file_name=file_name,
         duplicate_mode=duplicate_mode,
         total_rows=len(rows),
+        extracted_rows_json=extracted_rows_json,
+        source_is_image=source_is_image,
     )
+    if source_is_image and not payload_format:
+        preview.warnings.append(
+            "Extracted from image using AI vision — please review every row before confirming import."
+        )
 
     for row_num, row in rows:
         name = (row.get("product_name") or "").strip()

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Bulk Inventory Import{% endblock %}
 {% block page_title %}Bulk Inventory Import{% endblock %}
-{% block page_subtitle %}Upload any file format (CSV, TSV, XLSX, XLS, ODS, JSON) with preview, validation, and downloadable error reports{% endblock %}
+{% block page_subtitle %}Upload any file format (CSV, TSV, XLSX, XLS, ODS, JSON, or tabular PNG/JPG images via Gemini Vision) with preview, validation, and downloadable error reports{% endblock %}
 
 {% block page_actions %}
   <a href="{% url 'inventory:import_template' 'csv' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-download me-1"></i>CSV Template</a>
@@ -73,12 +73,34 @@
             </div>
           {% endif %}
 
+          {% if preview.valid_rows %}
+            <div class="table-responsive mb-3" style="max-height: 200px; overflow-y: auto;">
+              <table class="table table-sm data-table small">
+                <thead><tr><th>Row</th><th>Product</th><th>SKU</th><th>Category</th><th class="text-end">Stock</th><th>Supplier</th><th>Action</th></tr></thead>
+                <tbody>
+                  {% for r in preview.valid_rows|slice:":25" %}
+                    <tr>
+                      <td class="tabular-nums">{{ r.row_number }}</td>
+                      <td>{{ r.product_name }}</td>
+                      <td class="tabular-nums">{{ r.sku }}</td>
+                      <td>{{ r.category }}</td>
+                      <td class="text-end tabular-nums">{{ r.current_stock }}</td>
+                      <td>{{ r.supplier_name }}{% if r.supplier_action == 'create' %} <span class="badge bg-success-subtle text-success">new</span>{% elif r.supplier_action == 'update' %} <span class="badge bg-info-subtle text-info">sync</span>{% endif %}</td>
+                      <td class="text-capitalize">{{ r.action }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endif %}
+
           {% if encoded_payload %}
             <form method="post">
               {% csrf_token %}
               <input type="hidden" name="stage" value="commit">
               <input type="hidden" name="file_name" value="{{ preview.file_name }}">
               <input type="hidden" name="duplicate_mode" value="{{ preview.duplicate_mode }}">
+              <input type="hidden" name="payload_format" value="{{ payload_format }}">
               <input type="hidden" name="encoded_payload" value="{{ encoded_payload }}">
               <button type="submit" class="btn btn-primary-ss btn-sm">Confirm &amp; Import Valid Rows</button>
             </form>
