@@ -380,10 +380,11 @@ def inventory_onboarding(request):
 
 @login_required
 def inventory_import(request):
-    """Upload, preview, and commit CSV/XLSX inventory imports scoped to user's workspace."""
+    """Upload, preview, and commit bulk inventory imports scoped to user's workspace."""
     workspace = get_user_workspace(request.user)
     preview = None
     encoded_payload = ""
+    payload_format = ""
 
     if request.method == "POST":
         stage = request.POST.get("stage", "preview")
@@ -391,6 +392,7 @@ def inventory_import(request):
 
         if stage == "commit":
             encoded_payload = request.POST.get("encoded_payload", "")
+            payload_format = request.POST.get("payload_format", "")
             file_name = request.POST.get("file_name", "import.csv")
             try:
                 raw_bytes = base64.b64decode(encoded_payload.encode("ascii"))
@@ -403,21 +405,29 @@ def inventory_import(request):
                 raw_bytes=raw_bytes,
                 workspace=workspace,
                 duplicate_mode=duplicate_mode,
+                payload_format=payload_format,
             )
             if preview.fatal_error:
                 messages.error(request, preview.fatal_error)
             else:
                 job = commit_inventory_import(preview=preview, workspace=workspace, user=request.user)
+                sup_msg = ""
+                if getattr(job, "suppliers_created", 0) or getattr(job, "suppliers_updated", 0):
+                    sup_msg = (
+                        f" Suppliers synced: {job.suppliers_created} created, "
+                        f"{job.suppliers_updated} updated."
+                    )
                 messages.success(
                     request,
                     f"Import complete ({job.file_name}): {job.created_count} created, "
-                    f"{job.updated_count} updated, {job.skipped_count} skipped, {job.failed_count} failed.",
+                    f"{job.updated_count} updated, {job.skipped_count} skipped, "
+                    f"{job.failed_count} failed.{sup_msg}",
                 )
                 return redirect("inventory:import")
         else:
             upload = request.FILES.get("import_file")
             if not upload:
-                messages.error(request, "Please select a .csv or .xlsx file.")
+                messages.error(request, "Please select a file to upload.")
             else:
                 raw_bytes = upload.read()
                 preview = parse_and_validate_bytes(
@@ -428,6 +438,9 @@ def inventory_import(request):
                 )
                 if preview.fatal_error:
                     messages.error(request, preview.fatal_error)
+                elif preview.extracted_rows_json:
+                    encoded_payload = base64.b64encode(preview.extracted_rows_json).decode("ascii")
+                    payload_format = "json"
                 else:
                     encoded_payload = base64.b64encode(raw_bytes).decode("ascii")
 
@@ -439,6 +452,7 @@ def inventory_import(request):
             "expected_columns": EXPECTED_COLUMNS,
             "preview": preview,
             "encoded_payload": encoded_payload,
+            "payload_format": payload_format,
             "history": history,
             "active_nav": "inventory",
         },
